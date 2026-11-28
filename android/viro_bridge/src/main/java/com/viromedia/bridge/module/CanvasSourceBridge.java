@@ -11,13 +11,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Owns the renderer texture behind a {@code canvasSource} material. {@link CanvasSourceMode}
- * picks how the texture gets its pixels:
+ * picks how the texture gets its pixels from the value's {@code producer} tag:
  *
  * <ul>
  *   <li>Surface modes: the texture owns a Surface, published through {@link CanvasSurfaces}.
- *       Apps that still ship nitro-canvas-in-Vision rive.4 or older also get it through that
- *       package's CanvasSourceSurfaces class, found by reflection.</li>
- *   <li>Lookup mode (rive.5 and later): the producer owns the AHardwareBuffer and the
+ *       An untagged value (a native producer) always gets this. A {@code producer: "nitro"}
+ *       value in an app that still ships nitro-canvas-in-Vision rive.4 or older also hands
+ *       it to that package's CanvasSourceSurfaces class, found by reflection.</li>
+ *   <li>Lookup mode ({@code producer: "nitro"} with rive.5 and later): the producer owns the AHardwareBuffer and the
  *       renderer resolves it from the surface id through {@code nitro_canvas_lookup_v2}.
  *       There is no Surface to offer, so the offer and publish code below never runs.</li>
  * </ul>
@@ -58,7 +59,8 @@ final class CanvasSourceBridge {
      *                  tells the renderer that the producer writes premultiplied alpha.
      */
     CanvasSourceBridge(ReadableMap source, String blendMode) {
-        this(source, blendMode, CanvasSourceMode.select(CanvasSourceMode.CLASS_FOR_NAME));
+        this(source, blendMode, CanvasSourceMode.select(CanvasSourceMode.CLASS_FOR_NAME,
+                optionalString(source, "producer")));
     }
 
     CanvasSourceBridge(ReadableMap source, String blendMode, CanvasSourceMode mode) {
@@ -104,6 +106,14 @@ final class CanvasSourceBridge {
             throw new IllegalArgumentException("canvasSource " + key + " must be a positive integer");
         }
         return (int) value;
+    }
+
+    private static String optionalString(ReadableMap source, String key) {
+        if (!source.hasKey(key) || source.isNull(key)) return null;
+        if (source.getType(key) != ReadableType.String) {
+            throw new IllegalArgumentException("canvasSource " + key + " must be a string");
+        }
+        return source.getString(key);
     }
 
     private static Double optionalNumber(ReadableMap source, String key) {

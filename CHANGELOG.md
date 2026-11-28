@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## v3.3.0-moyo.1 — canvasSource mode per value
+
+### Fixed
+
+- **Native canvasSource producers draw again in apps that also ship nitro-canvas-in-Vision rive.5 (Android).** 3.3.0-moyo.0 picked one texture mode for the whole app from the Nitro classes it shipped, so with rive.5 installed every `canvasSource` texture became a lookup by surface id with no Surface published. Producers that subscribe to `CanvasSurfaces`, such as the viro-external whiteboard and native Rive panels, never got a Surface and drew blank panels. The bridge now decides per value: a value tagged `producer: "nitro"` takes the Nitro path (lookup on rive.5, the reflection Surface on rive.4), and an untagged value always gets the Viro-owned Surface through `CanvasSurfaces`.
+
+### Changed
+
+- **`useCanvasPanel` tags its canvasSource value `producer: "nitro"`** (`ViroGpuPanel`, `ViroThreeJSPanel`, `ViroRivePanel`). Native producers leave the key out. Both bridges reject any other `producer` value, and one that is not a string.
+- **iOS refuses an untagged canvasSource value** with an error. iOS renders only Nitro CanvasSurfaces and has no `CanvasSurfaces` registry for native producers.
+- The Android bridge AAR and `ios/dist/lib/ViroReact.xcframework` are rebuilt from these sources. The renderer binaries are unchanged (virocore `8112fb1c`).
+
+See `docs/CANVAS-SOURCE.md`.
+
 ## v3.3.0-moyo.0 — fork release on ReactVision 3.3.0
 
 ReactVision v3.3.0 merged into the fork. The renderer AAR and both ViroKit xcframeworks come from
