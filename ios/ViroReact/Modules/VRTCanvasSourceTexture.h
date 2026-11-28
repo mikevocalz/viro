@@ -2,7 +2,8 @@
 //  VRTCanvasSourceTexture.h
 //  ViroReact
 //
-//  Builds the texture behind a {canvasSource, width, height} material value.
+//  Builds the texture behind a {canvasSource, width, height, producer: "nitro"}
+//  material value.
 //  nitro-canvas-in-Vision rive.5 and later own the IOSurface; the renderer
 //  resolves it from the surface id through nitro_canvas_lookup_v2.
 //
@@ -17,7 +18,7 @@
 + (BOOL)isCanvasSource:(id)json;
 
 /// The texture for a canvasSource value, or nullptr with *error set when the
-/// value is malformed. It shows nothing until attachTexture:context:driver:.
+/// value is malformed or is not tagged producer: "nitro". It shows nothing until attachTexture:context:driver:.
 + (std::shared_ptr<VROTexture>)textureForCanvasSource:(NSDictionary *)json
                                                 error:(NSString **)error;
 

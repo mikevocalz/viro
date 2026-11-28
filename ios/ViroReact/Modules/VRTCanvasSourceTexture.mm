@@ -26,6 +26,36 @@ static int VRTPositiveInt(NSDictionary *json, NSString *key, NSString **error) {
     return (int)number;
 }
 
+// The producer tag a value built from a Nitro CanvasSurface carries. Android's
+// CanvasSourceMode.NITRO_PRODUCER and useCanvasPanel's NITRO_CANVAS_PRODUCER
+// hold the same string.
+static NSString *const VRTNitroCanvasProducer = @"nitro";
+
+// Sets *error unless the value is tagged producer: "nitro". iOS has only the
+// lookup path, which needs a Nitro CanvasSurface behind the id. Android gives an
+// untagged value a Viro-owned Surface through CanvasSurfaces for native
+// producers; iOS has no such registry, so an untagged value is refused here
+// rather than left blank.
+static BOOL VRTIsNitroProducer(NSDictionary *json, NSString **error) {
+    id producer = json[@"producer"];
+    if (producer == nil || producer == [NSNull null]) {
+        *error = @"canvasSource without producer \"nitro\" needs a native Surface producer, "
+                 "which iOS does not support; only Nitro CanvasSurface values (useCanvasPanel) "
+                 "render here";
+        return NO;
+    }
+    if (![producer isKindOfClass:[NSString class]]) {
+        *error = @"canvasSource producer must be a string";
+        return NO;
+    }
+    if (![producer isEqualToString:VRTNitroCanvasProducer]) {
+        *error = [NSString stringWithFormat:
+                  @"canvasSource producer must be \"nitro\" or left out, got \"%@\"", producer];
+        return NO;
+    }
+    return YES;
+}
+
 @implementation VRTCanvasSourceTexture
 
 + (BOOL)isCanvasSource:(id)json {
@@ -38,6 +68,7 @@ static int VRTPositiveInt(NSDictionary *json, NSString *key, NSString **error) {
     int surfaceId = VRTPositiveInt(json, @"canvasSource", &problem);
     int width = problem ? 0 : VRTPositiveInt(json, @"width", &problem);
     int height = problem ? 0 : VRTPositiveInt(json, @"height", &problem);
+    if (!problem) VRTIsNitroProducer(json, &problem);
     if (problem) {
         if (error) *error = problem;
         return nullptr;

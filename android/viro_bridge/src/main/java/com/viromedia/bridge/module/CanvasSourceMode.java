@@ -9,6 +9,12 @@ package com.viromedia.bridge.module;
  * owns the AHardwareBuffer, and Viro resolves it by surface id through the C export
  * {@code nitro_canvas_lookup_v2}. Native producers that subscribe to
  * {@link com.viromedia.bridge.canvas.CanvasSurfaces} still need a Viro-owned Surface.
+ *
+ * <p>The mode is chosen per canvasSource value, not per app. A value built from a Nitro
+ * CanvasSurface (Viro's useCanvasPanel) carries {@code producer: "nitro"}; any other value
+ * belongs to a native producer. Choosing from class presence alone sent every value to the
+ * lookup path once rive.5 was installed, so native producers in the same app never got a
+ * Surface.
  */
 enum CanvasSourceMode {
     /** Viro owns the Surface and also hands it to rive.4 and older through reflection. */
@@ -25,6 +31,9 @@ enum CanvasSourceMode {
     static final String NITRO_FACTORY =
             "com.margelo.nitro.nitrocanvasinVision.HybridCanvasSurfaceFactory";
 
+    /** The {@code producer} tag a value built from a Nitro CanvasSurface carries. */
+    static final String NITRO_PRODUCER = "nitro";
+
     /** Answers whether a class can be loaded. Swapped out in unit tests. */
     interface ClassProbe {
         boolean isPresent(String className);
@@ -40,13 +49,21 @@ enum CanvasSourceMode {
     };
 
     /**
-     * The legacy class wins when both are present: an app that still ships rive.4 renders into
-     * the Viro-owned Surface, and a lookup by id would find no producer buffer.
+     * An untagged value always gets the registry Surface, whatever Nitro classes the app
+     * ships. For a Nitro value the legacy class wins when it is present: an app that still
+     * ships rive.4 renders into the Viro-owned Surface, and a lookup by id would find no
+     * producer buffer.
+     *
+     * @param producer the value's {@code producer} tag, or null when the value has none
+     * @throws IllegalArgumentException for a tag other than {@link #NITRO_PRODUCER}
      */
-    static CanvasSourceMode select(ClassProbe probe) {
-        if (probe.isPresent(LEGACY_PRODUCER)) return LEGACY_NITRO_SURFACE;
-        if (probe.isPresent(NITRO_FACTORY)) return NITRO_LOOKUP;
-        return REGISTRY_SURFACE;
+    static CanvasSourceMode select(ClassProbe probe, String producer) {
+        if (producer == null) return REGISTRY_SURFACE;
+        if (!NITRO_PRODUCER.equals(producer)) {
+            throw new IllegalArgumentException("canvasSource producer must be \""
+                    + NITRO_PRODUCER + "\" or left out, got \"" + producer + "\"");
+        }
+        return probe.isPresent(LEGACY_PRODUCER) ? LEGACY_NITRO_SURFACE : NITRO_LOOKUP;
     }
 
     boolean ownsSurface() {
