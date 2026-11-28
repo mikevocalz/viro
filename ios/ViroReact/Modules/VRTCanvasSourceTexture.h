@@ -17,8 +17,17 @@
 + (BOOL)isCanvasSource:(id)json;
 
 /// The texture for a canvasSource value, or nullptr with *error set when the
-/// value is malformed or the renderer build has no lookup-by-surface-id API.
+/// value is malformed. It shows nothing until attachTexture:context:driver:.
 + (std::shared_ptr<VROTexture>)textureForCanvasSource:(NSDictionary *)json
                                                 error:(NSString **)error;
+
+/// Polls the producer every frame through the context's frame synchronizer.
+/// Main (rendering) thread. A texture that is not a canvas texture is ignored.
++ (void)attachTexture:(std::shared_ptr<VROTexture>)texture
+              context:(VRORenderContext *)context
+               driver:(std::shared_ptr<VRODriver>)driver;
+
+/// Stops the per-frame polling. Main (rendering) thread.
++ (void)detachTexture:(std::shared_ptr<VROTexture>)texture;
 
 @end

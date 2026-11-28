@@ -112,7 +112,7 @@ Pod::Spec.new do |s|
     'ViroReact/Views/VRTObjectDetectorViewManager.mm',
   ]
 
-  if File.exist?(File.join(__dir__, 'dist/lib/libViroReact.a'))
+  if File.exist?(File.join(__dir__, 'dist/lib/ViroReact.xcframework'))
     # With the prebuilt archive present, iOS compiles none of these files: the
     # archive is the whole implementation. The pod must stay header-only on
     # iOS. If it compiled even one file, CocoaPods would build a second

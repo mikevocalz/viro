@@ -17,10 +17,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PBXPROJ=ios/ViroReact.xcodeproj/project.pbxproj
-# The device slice, which the podspec reads too. Upstream ships an xcframework; this fork's
-# prebuilt binaries are still the flat device-only archive.
+# The device slice, which the podspec reads too.
 ARCHIVE=ios/dist/lib/ViroReact.xcframework/ios-arm64/libViroReact.a
-[ -f "$ARCHIVE" ] || ARCHIVE=ios/dist/lib/libViroReact.a
 PODSPEC=ios/ViroReact.podspec
 
 # Two files import headers that exist nowhere in the repository (VRTButton.h, VROTextManager.h),
@@ -65,11 +63,10 @@ done < <(find ios/ViroReact -type f -name '*Manager.mm' -not -path 'ios/ViroReac
 echo "3. the simulator slice defines the same Objective-C classes as the device slice"
 SIM_ARCHIVE=$(ls ios/dist/lib/ViroReact.xcframework/ios-*-simulator/libViroReact.a 2>/dev/null | head -1 || true)
 classes() { xcrun nm -gU -arch arm64 "$1" 2>/dev/null | awk '$3 ~ /^_OBJC_CLASS_\$_/ { print $3 }' | sort -u; }
-if [ "$ARCHIVE" = ios/dist/lib/libViroReact.a ]; then
-    echo "   device-only archive (no xcframework); simulator builds use VIRO_IOS_PODS=skip"
-elif [ -z "$SIM_ARCHIVE" ]; then
-    echo "   MISSING: ios/dist/lib/ViroReact.xcframework has no simulator slice"
-    status=1
+if [ -z "$SIM_ARCHIVE" ]; then
+    # This fork ships device-only binaries (ViroKit has no simulator slice either);
+    # simulator builds leave Viro out with VIRO_IOS_PODS=skip.
+    echo "   device slice only; simulator builds use VIRO_IOS_PODS=skip"
 elif ! slice_diff=$(diff <(classes "$ARCHIVE") <(classes "$SIM_ARCHIVE")); then
     echo "   the slices differ; rebuild both from ViroReact.xcodeproj:"
     printf '%s\n' "$slice_diff" | sed 's/^/   /'

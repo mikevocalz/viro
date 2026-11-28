@@ -7,6 +7,7 @@ import com.viro.core.ExternalSurfaceTexture;
 import com.viro.core.ViroContext;
 import com.viromedia.bridge.canvas.CanvasSurfaces;
 import java.lang.reflect.Method;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Owns the renderer texture behind a {@code canvasSource} material. {@link CanvasSourceMode}
@@ -31,6 +32,7 @@ import java.lang.reflect.Method;
  * therefore never run at the same time, so publishes cannot reach the registry out of order.
  */
 final class CanvasSourceBridge {
+    private static final AtomicBoolean sLookupUnavailableLogged = new AtomicBoolean();
     private final CanvasSourceMode mode;
     private final int id;
     private final int width;
@@ -132,12 +134,17 @@ final class CanvasSourceBridge {
         return created;
     }
 
-    // TODO(virocore-3.3.0): signature. The only call to the renderer's lookup-by-surface-id
-    // API, which the virocore 3.3.0 sync is adding. The signature here is assumed; when the
-    // rebuilt renderer lands, match it in this method and nowhere else.
+    // The renderer resolves the producer's buffer through nitro_canvas_lookup_v2 on each
+    // frame. isNitroCanvasLookupAvailable() is false until libNitroCanvasInVision is loaded,
+    // and the renderer re-checks it on a backoff, so the texture is created either way.
     private static ExternalSurfaceTexture forNitroSurface(ViroContext context, int surfaceId,
                                                           int width, int height) {
-        return ExternalSurfaceTexture.forNitroSurface(context, surfaceId, width, height);
+        if (!ExternalSurfaceTexture.isNitroCanvasLookupAvailable()
+                && !sLookupUnavailableLogged.getAndSet(true)) {
+            android.util.Log.w("CanvasSourceBridge", "nitro_canvas_lookup_v2 is not resolvable yet; "
+                    + "canvasSource " + surfaceId + " stays blank until nitro-canvas-in-Vision loads");
+        }
+        return ExternalSurfaceTexture.createForNitroCanvasSurface(context, surfaceId, width, height);
     }
 
     private void offer(Surface surface) {

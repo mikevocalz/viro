@@ -28,29 +28,27 @@ nitro-canvas-in-Vision classes the app ships and picks one of three modes:
 When both classes are present the legacy mode wins: a rive.4 producer renders
 into the Viro-owned Surface, and a lookup by id would find no buffer.
 
+In lookup mode the bridge calls
+`ExternalSurfaceTexture.createForNitroCanvasSurface(context, surfaceId, width, height)`.
+The texture has no Surface and fires no SurfaceListener; corner radius and
+premultiplied alpha apply as in the Surface modes. If
+`ExternalSurfaceTexture.isNitroCanvasLookupAvailable()` is false when the
+texture is created (nitro-canvas-in-Vision not loaded yet), the bridge logs one
+warning and creates the texture anyway: the renderer retries the lookup on a
+backoff.
+
 iOS has one path. `VRTMaterialManager` hands a canvasSource value to
-`VRTCanvasSourceTexture`, which builds the texture in lookup mode from the id;
-the producer owns the IOSurface.
+`VRTCanvasSourceTexture`, which calls
+`VROExternalSurfaceTexture::createForNitroCanvasSurface(surfaceId, width, height)`;
+the producer owns the IOSurface. The texture only updates while it is attached
+to a frame synchronizer, so the material keeps it and every `VRTNode` that
+gets a render context attaches it (`attachToFrameSynchronizer`). The material
+wrapper detaches it when the material is deleted or reloaded. The same
+one-time warning applies when `VRONitroCanvasLookup::isAvailable()` is false.
+
+On iOS the bridge sources run from the prebuilt `ios/dist/lib/ViroReact.xcframework`,
+so a change to them needs a rebuild of that archive from `ios/ViroReact.xcodeproj`.
 
 The lookup handle is the `NitroCanvasSharedTextureHandle` v2 struct from
 `nitro-canvas-in-Vision/cpp/NitroCanvasSharedTextureABI.h`. virocore carries a
 byte-identical copy. Update both together when the ABI changes.
-
-## Status on this branch
-
-The lookup mode calls a renderer API that the virocore 3.3.0 sync is adding.
-Its signature is assumed and sits behind one function per platform, each marked
-`TODO(virocore-3.3.0): signature`:
-
-- Android: `CanvasSourceBridge.forNitroSurface`, calling
-  `ExternalSurfaceTexture.forNitroSurface(ViroContext, int surfaceId, int width, int height)`.
-- iOS: `VRTForNitroSurface` in `ios/ViroReact/Modules/VRTCanvasSourceTexture.mm`,
-  calling `VROExternalSurfaceTexture::forNitroSurface(surfaceId, width, height)`.
-  With a ViroKit that lacks `VROExternalSurfaceTexture.h` it returns nullptr and
-  the material manager logs an error instead of drawing.
-
-The renderer AARs, the compile jar and the iOS archive in this branch predate
-that API. The bridge compiles against them only once the virocore 3.3.0
-binaries are dropped in. On iOS, `libViroReact.a` has to be rebuilt before the
-new source runs at all, because the pod compiles no bridge sources while the
-archive is present.

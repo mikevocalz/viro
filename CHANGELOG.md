@@ -2,12 +2,14 @@
 
 ## v3.3.0-moyo.0 — fork release on ReactVision 3.3.0
 
-ReactVision v3.3.0 merged into the fork. The prebuilt renderer AARs, the bridge AAR and the iOS
-binaries in `ios/dist` are still the fork's 3.1.0 builds until the virocore 3.3.0 rebuild lands.
+ReactVision v3.3.0 merged into the fork. The renderer AAR and both ViroKit xcframeworks come from
+mikevocalz/virocore `8112fb1c` (3.3.0); the bridge AAR and `ios/dist/lib/ViroReact.xcframework`
+are rebuilt from this release's sources. iOS binaries now ship as xcframeworks with the arm64
+device slice only (`ios/dist/lib/libViroReact.a` and `ViroKit.framework` are gone).
 
 ### Added
 
-- **`canvasSource` textures from nitro-canvas-in-Vision rive.5.** rive.5 deleted `CanvasSourceSurfaces` and owns the AHardwareBuffer or IOSurface itself. The Android bridge now picks a mode from the classes the app ships: the reflection Surface path for rive.4 and older, a lookup by surface id for rive.5, and the `CanvasSurfaces` registry alone without Nitro. iOS gets a `canvasSource` path in `VRTMaterialManager` for the first time. The lookup calls a renderer API whose signature is assumed until virocore 3.3.0 lands; see `docs/CANVAS-SOURCE.md`.
+- **`canvasSource` textures from nitro-canvas-in-Vision rive.5.** rive.5 deleted `CanvasSourceSurfaces` and owns the AHardwareBuffer or IOSurface itself. The Android bridge now picks a mode from the classes the app ships: the reflection Surface path for rive.4 and older, a lookup by surface id (`ExternalSurfaceTexture.createForNitroCanvasSurface`) for rive.5, and the `CanvasSurfaces` registry alone without Nitro. iOS gets a `canvasSource` path in `VRTMaterialManager` for the first time, attached to the frame synchronizer of each node that uses the material. See `docs/CANVAS-SOURCE.md`.
 - **Web `onScroll` works with the 1.4 web renderer.** The wheel path wraps the renderer's own event dispatch instead of replacing its WASM callback, so pinch, rotate and fuse keep working. It needs a renderer that exports `viroOnScroll`, such as the one in `web/renderer/`.
 
 - **`viro-specs init <dir>` creates a starter app.** It writes an Expo app whose scene, `src/HelloScene.tsx`, renders through ViroCore on a phone and compiles with `--strict` and no diagnostics for SPECS; depends on react-viro and its peers at react-viro's declared ranges; installs (unless `--no-install`); syncs the Lens runtime from the installed `@viro-external/specs` (into `<dir>/lens`, or an existing project with `--lens-project`); and writes the generated Lens host. A non-empty directory is refused, with nothing written, unless `--force`. `npm run lens:sync|doctor|host|watch` in the app read the Lens project path from `package.json`. The Platform Lab bootstrap that `viro-specs init --project` ran still runs for that form and is also `viro-specs lab`. The consumer check runs init from the packed tarball (13 checks). See `docs/specs-quickstart.md`.

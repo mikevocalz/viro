@@ -52,7 +52,7 @@ For step-by-step setup instructions, including platform-specific permissions and
 
 ### iOS Simulator builds
 
-Viro's iOS binaries (`ios/dist/lib/libViroReact.a` and `ViroKit.framework`) are built for arm64 devices only and have no simulator slice. The Expo config plugin writes every Viro pod into the Podfile inside an `if ENV['VIRO_IOS_PODS'] != 'skip'` block, so a simulator build can leave them out:
+Viro's iOS binaries (`ios/dist/lib/ViroReact.xcframework` and `ios/dist/ViroRenderer/ViroKit.xcframework`) carry only the arm64 device slice and have no simulator slice. The Expo config plugin writes every Viro pod into the Podfile inside an `if ENV['VIRO_IOS_PODS'] != 'skip'` block, so a simulator build can leave them out:
 
 ```bash
 cd ios

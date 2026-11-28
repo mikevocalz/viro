@@ -4,27 +4,12 @@
 //
 
 #import "VRTCanvasSourceTexture.h"
+#import <React/RCTLog.h>
+#import <ViroKit/VROExternalSurfaceTexture.h>
+#import <ViroKit/VRONitroCanvasLookup.h>
+#include <atomic>
 #include <climits>
 #include <cmath>
-
-#if __has_include(<ViroKit/VROExternalSurfaceTexture.h>)
-#import <ViroKit/VROExternalSurfaceTexture.h>
-#define VRT_HAS_EXTERNAL_SURFACE_TEXTURE 1
-#else
-#define VRT_HAS_EXTERNAL_SURFACE_TEXTURE 0
-#endif
-
-// TODO(virocore-3.3.0): signature. The only call to the renderer's lookup-by-surface-id API,
-// which the virocore 3.3.0 sync is adding. The signature here is assumed; when the rebuilt
-// ViroKit lands, match it in this function and nowhere else. A ViroKit without the header
-// returns nullptr, and the caller reports it.
-static std::shared_ptr<VROTexture> VRTForNitroSurface(int surfaceId, int width, int height) {
-#if VRT_HAS_EXTERNAL_SURFACE_TEXTURE
-    return VROExternalSurfaceTexture::forNitroSurface(surfaceId, width, height);
-#else
-    return nullptr;
-#endif
-}
 
 // Returns 0 and sets *error unless value is a whole number in [1, INT_MAX].
 static int VRTPositiveInt(NSDictionary *json, NSString *key, NSString **error) {
@@ -57,12 +42,29 @@ static int VRTPositiveInt(NSDictionary *json, NSString *key, NSString **error) {
         if (error) *error = problem;
         return nullptr;
     }
-    std::shared_ptr<VROTexture> texture = VRTForNitroSurface(surfaceId, width, height);
-    if (!texture && error) {
-        *error = [NSString stringWithFormat:@"canvasSource %d: this ViroKit build cannot look up "
-                  "a Nitro canvas surface by id (needs the virocore 3.3.0 renderer)", surfaceId];
+    // The lookup re-resolves on a backoff, so a producer that loads later still
+    // gets picked up; say once that it is not there yet.
+    static std::atomic<bool> loggedUnavailable(false);
+    if (!VRONitroCanvasLookup::isAvailable() && !loggedUnavailable.exchange(true)) {
+        RCTLogWarn(@"[Viro] nitro_canvas_lookup_v2 is not resolvable yet; canvasSource %d stays "
+                   "blank until nitro-canvas-in-Vision loads", surfaceId);
     }
-    return texture;
+    return VROExternalSurfaceTexture::createForNitroCanvasSurface(surfaceId, width, height, true);
+}
+
++ (void)attachTexture:(std::shared_ptr<VROTexture>)texture
+              context:(VRORenderContext *)context
+               driver:(std::shared_ptr<VRODriver>)driver {
+    std::shared_ptr<VROExternalSurfaceTexture> canvas =
+        std::dynamic_pointer_cast<VROExternalSurfaceTexture>(texture);
+    if (!canvas || !context || !driver) return;
+    canvas->attachToFrameSynchronizer(context->getFrameSynchronizer(), driver);
+}
+
++ (void)detachTexture:(std::shared_ptr<VROTexture>)texture {
+    std::shared_ptr<VROExternalSurfaceTexture> canvas =
+        std::dynamic_pointer_cast<VROExternalSurfaceTexture>(texture);
+    if (canvas) canvas->detachFromFrameSynchronizer();
 }
 
 @end

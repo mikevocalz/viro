@@ -111,7 +111,7 @@ function insertAfterLine(contents: string, anchor: string, insert: string): stri
  * the same Podfile, so repeated prebuilds over an existing ios/ folder are safe.
  *
  * The pods sit inside `if ENV['VIRO_IOS_PODS'] != 'skip'`. Viro's iOS binaries
- * (libViroReact.a, ViroKit.framework) are device-only arm64 builds with no
+ * (ViroReact.xcframework, ViroKit.xcframework) are device-only arm64 builds with no
  * simulator slice, so a simulator build has to leave them out:
  *
  *     VIRO_IOS_PODS=skip pod install
@@ -153,7 +153,7 @@ export function applyViroPodfile(podfile: string, options: ViroPodfileOptions): 
     `  if ENV['${VIRO_IOS_PODS_ENV}'] != 'skip'\n` +
     `    # ViroReact with integrated New Architecture (Fabric) support\n` +
     `    pod 'ViroReact', :path => '${viroIosRoot}'\n` +
-    `    # VRTExternalVideo is newer than the prebuilt libViroReact.a, so it builds as its own pod\n` +
+    `    # VRTExternalVideo is not in every prebuilt ViroReact archive, so it builds as its own pod\n` +
     `    pod 'ViroReactExternalVideo', :path => '${viroIosRoot}'\n` +
     `    pod 'ViroKit', :path => '${viroIosRoot}/dist/ViroRenderer/'`;
 

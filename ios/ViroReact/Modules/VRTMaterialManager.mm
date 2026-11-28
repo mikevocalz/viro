@@ -84,12 +84,17 @@
 
 - (instancetype)initWithMaterial:(std::shared_ptr<VROMaterial>) material;
 - (std::shared_ptr<VROMaterial>)getMaterial;
+- (void)setCanvasTexture:(std::shared_ptr<VROTexture>)texture;
+- (void)attachCanvasTextureToContext:(VRORenderContext *)context driver:(std::shared_ptr<VRODriver>)driver;
 
 @end
 
 @implementation MaterialWrapper {
     std::shared_ptr<VROMaterial> _material;
     NSMutableDictionary *_videoTextures;
+    // A canvasSource diffuse texture. It polls its producer once attached to a
+    // render context's frame synchronizer, and stops when this wrapper goes.
+    std::shared_ptr<VROTexture> _canvasTexture;
 }
 
 - (instancetype)initWithMaterial:(std::shared_ptr<VROMaterial>) material {
@@ -105,6 +110,23 @@
 
 -(NSDictionary *)getVideoTextures {
     return _videoTextures;
+}
+
+- (void)setCanvasTexture:(std::shared_ptr<VROTexture>)texture {
+    if (_canvasTexture) [VRTCanvasSourceTexture detachTexture:_canvasTexture];
+    _canvasTexture = texture;
+}
+
+- (BOOL)hasCanvasTexture {
+    return _canvasTexture != nullptr;
+}
+
+- (void)attachCanvasTextureToContext:(VRORenderContext *)context driver:(std::shared_ptr<VRODriver>)driver {
+    if (_canvasTexture) [VRTCanvasSourceTexture attachTexture:_canvasTexture context:context driver:driver];
+}
+
+- (void)dealloc {
+    if (_canvasTexture) [VRTCanvasSourceTexture detachTexture:_canvasTexture];
 }
 
 - (std::shared_ptr<VROMaterial>)getMaterial {
@@ -367,6 +389,7 @@ RCT_EXPORT_METHOD(updateShaderUniform:(NSString *)materialName
                 }
                 [self loadProperties:material forTexture:texture];
                 [self setTextureForMaterial:vroMaterial texture:texture name:materialPropertyName];
+                [materialWrapper setCanvasTexture:texture];
                 continue;
             }
             
@@ -873,6 +896,13 @@ RCT_EXPORT_METHOD(updateShaderUniform:(NSString *)materialName
        id<VRTMaterialChangedDelegate> delegate =   (id<VRTMaterialChangedDelegate>)weakMaterialChangeListener.listener;
         [delegate videoMaterialDidChange:materialName];
     }
+}
+
+- (void)attachCanvasTexturesForMaterial:(NSString *)materialName
+                                 driver:(std::shared_ptr<VRODriver>)driver
+                                context:(VRORenderContext *)context {
+    MaterialWrapper *materialWrapper = _materialDictionary[materialName];
+    [materialWrapper attachCanvasTextureToContext:context driver:driver];
 }
 
 - (NSDictionary *)getVideoTexturesForMaterialName:(NSString *)name {
