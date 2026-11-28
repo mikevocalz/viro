@@ -165,6 +165,13 @@ public class VRTARSceneNavigator extends VRT3DSceneNavigator {
                 navigator.applyWorldMeshEnabled();
                 navigator.mNeedsWorldMeshToggle = false;
             }
+
+            // Depth for recording is asked for now, before any recording starts, since it
+            // reconfigures the ARCore session
+            if (navigator.mNeedsDepthCaptureToggle) {
+                navigator.applyDepthCaptureEnabled();
+                navigator.mNeedsDepthCaptureToggle = false;
+            }
         }
 
         @Override
@@ -215,6 +222,9 @@ public class VRTARSceneNavigator extends VRT3DSceneNavigator {
             ((VRTARScene) child).setOcclusionMode(computeEffectiveOcclusionMode());
             if (mFrontCameraEnabled) {
                 ((VRTARScene) child).setFrontCameraEnabled(true);
+            }
+            if (mDepthCaptureEnabled) {
+                ((VRTARScene) child).setDepthCaptureEnabled(true);
             }
         }
     }
@@ -288,7 +298,19 @@ public class VRTARSceneNavigator extends VRT3DSceneNavigator {
         // Pause AR session before disposal
         ViroViewARCore arView = getARView();
         if (arView != null) {
+            // The React context has no current activity while the host is already
+            // gone; the view was built on that activity, so pause against it.
             android.app.Activity activity = mReactContext.getCurrentActivity();
+            if (activity == null) {
+                android.content.Context context = arView.getContext();
+                while (context instanceof android.content.ContextWrapper) {
+                    if (context instanceof android.app.Activity) {
+                        activity = (android.app.Activity) context;
+                        break;
+                    }
+                    context = ((android.content.ContextWrapper) context).getBaseContext();
+                }
+            }
             if (activity != null) {
                 android.util.Log.i(TAG, "  Pausing AR session");
                 arView.onActivityPaused(activity);
@@ -554,7 +576,10 @@ public class VRTARSceneNavigator extends VRT3DSceneNavigator {
                 break;
             }
         }
-        if (currentScene != null) {
+        // A detach (tab switch, screen pushed on top) tears the scene down and zeroes its
+        // native ref while the view stays a child until React drops it. Handing that
+        // ARScene to a queued module call made the JNI dereference null (SIGSEGV).
+        if (currentScene != null && !currentScene.isTornDown()) {
             return (ARScene) currentScene.getNativeScene();
         }
         return null;
@@ -654,17 +679,46 @@ public class VRTARSceneNavigator extends VRT3DSceneNavigator {
      * ViroWorkspace/plans/viro-ar-recording-playback-plan.md. Not to be confused with
      * startVideoRecording/stopVideoRecording above, which capture the rendered screen only.
      */
-    // FORK NOTE: upstream's AR session recording (W4) needs ARScene.startRecording /
-    // RecordingStatus from the upstream viro_renderer AAR. This fork ships its own
-    // renderer AAR (PICO passthrough, per-eye FBO, haptics, ExternalSurfaceTexture)
-    // which predates that API, so the bridge reports UNSUPPORTED instead of calling
-    // through. Restore upstream's bodies when the fork renderer picks up recording.
-    public void startRecording(String outputDir, RecordingCallback callback) {
-        callback.onFailure("AR session recording is not supported by this renderer build");
+    public void startRecording(String outputDir, boolean depth, RecordingCallback callback) {
+        ARScene arScene = getCurrentARScene();
+        if (arScene == null) {
+            callback.onFailure("AR scene not available");
+            return;
+        }
+        arScene.startRecording(outputDir, getContext(), depth, new ARScene.RecordingStartListener() {
+            @Override
+            public void onSuccess() {
+                callback.onSuccess();
+            }
+
+            @Override
+            public void onFailure(String error) {
+                callback.onFailure(error);
+            }
+        });
     }
 
-    public void stopRecording() {
-        // no-op — see FORK NOTE on startRecording
+    public interface RecordingStopListener {
+        /** Null when there was no AR scene to stop. */
+        void onStopped(ARScene.RecordingResult result);
+    }
+
+    /**
+     * Call on the UI thread. Finishing the files can take hundreds of milliseconds, so it
+     * runs on a background thread, which calls the listener.
+     */
+    public void stopRecording(final RecordingStopListener listener) {
+        final ARScene arScene = getCurrentARScene();
+        if (arScene == null) {
+            listener.onStopped(null);
+            return;
+        }
+        new Thread(() -> listener.onStopped(arScene.stopRecording()), "ViroStopRecording").start();
+    }
+
+    public boolean isRecordingSupported(boolean depth) {
+        ARScene arScene = getCurrentARScene();
+        return arScene != null && arScene.isRecordingSupported(depth);
     }
 
     /**
@@ -877,7 +931,11 @@ public class VRTARSceneNavigator extends VRT3DSceneNavigator {
                                 == PackageManager.PERMISSION_GRANTED;
             if (hasFine) {
                 mLocationAccuracyReduced = false;
-                mLocationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER,
+                // Some devices have no GPS provider, or have it switched off.
+                String provider = mLocationManager.getAllProviders().contains(LocationManager.GPS_PROVIDER)
+                        && mLocationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+                        ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
+                mLocationManager.requestLocationUpdates(provider,
                         1000L, 0f, mLocationListener, Looper.getMainLooper());
             } else if (hasCoarse) {
                 mLocationAccuracyReduced = true;
@@ -934,6 +992,8 @@ public class VRTARSceneNavigator extends VRT3DSceneNavigator {
             }
         } catch (Exception e) {
             Log.w(TAG, "Failed to start location updates: " + e.getMessage());
+            // Release what was registered and clear the fields so a later start can retry.
+            stopRVLocationUpdates();
         }
     }
 
@@ -1578,6 +1638,37 @@ public class VRTARSceneNavigator extends VRT3DSceneNavigator {
             return;
         }
         applyWorldMeshEnabled();
+    }
+
+    private boolean mDepthCaptureEnabled = false;
+    private boolean mNeedsDepthCaptureToggle = false;
+
+    public void setDepthCaptureEnabled(boolean enabled) {
+        mDepthCaptureEnabled = enabled;
+        if (getCurrentARScene() == null) {
+            // Nothing to turn off on a session that has not started; a scene added later
+            // gets the value when it is added.
+            mNeedsDepthCaptureToggle = enabled;
+            return;
+        }
+        applyDepthCaptureEnabled();
+    }
+
+    private void applyDepthCaptureEnabled() {
+        ARScene arScene = getCurrentARScene();
+        if (arScene == null) {
+            Log.w(TAG, "Cannot apply depth capture: AR scene not available");
+            return;
+        }
+        arScene.setDepthCaptureEnabled(mDepthCaptureEnabled);
+        // Keeps what a scene applies when it appears in step with the prop.
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child instanceof VRTARScene) {
+                ((VRTARScene) child).setDepthCaptureEnabled(mDepthCaptureEnabled);
+            }
+        }
+        mNeedsDepthCaptureToggle = false;
     }
 
     public void setWorldMeshConfig(com.facebook.react.bridge.ReadableMap config) {

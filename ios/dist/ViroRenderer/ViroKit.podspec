@@ -21,7 +21,8 @@ Pod::Spec.new do |s|
     isAvailable = false at runtime.
   DESC
   s.source              = { :path => '.' } # source is required, but path will be defined in user's Podfile (this value will be ignored).
-  s.vendored_frameworks = 'ViroKit.framework'
+  # Device slice (ios-arm64) only. Simulator builds leave Viro out with VIRO_IOS_PODS=skip.
+  s.vendored_frameworks = 'ViroKit.xcframework'
   s.homepage            = 'https://reactvision.xyz'
   s.license             = {:type => 'Copyright', :text => "Copyright 2025 ReactVision" }
   s.author              = 'ReactVision'

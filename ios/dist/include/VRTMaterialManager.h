@@ -50,6 +50,10 @@
 - (void)addMaterialChangedListener:(NSString *)name listener:(id<VRTMaterialChangedDelegate>)listener;
 - (void)removeMaterialChangedListener:(NSString *)name listener:(id<VRTMaterialChangedDelegate>)listener;
 - (void)loadVideoTextureForMaterial:(NSString *)materialName driver:(std::shared_ptr<VRODriver>)driver context:(VRORenderContext *)context;
+/// Starts per-frame polling for a canvasSource texture on this material, if it has one.
+- (void)attachCanvasTexturesForMaterial:(NSString *)materialName
+                                 driver:(std::shared_ptr<VRODriver>)driver
+                                context:(VRORenderContext *)context;
 
 - (void)setTextureForMaterial:(std::shared_ptr<VROMaterial>)material
                       texture:(std::shared_ptr<VROTexture>)texture

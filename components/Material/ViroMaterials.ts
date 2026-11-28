@@ -19,11 +19,9 @@ import {
 } from "react-native";
 
 // @ts-ignore
-import { getAssetByID } from "react-native/asset-registry";
-
-// @ts-ignore
 import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource";
 import { ViroSource } from "../Types/ViroUtils";
+import { getAssetByIDFunction } from "../Utilities/ViroAssetRegistry";
 
 var MaterialManager =
   NativeModules.VRTMaterialManager ||
@@ -142,6 +140,9 @@ export type ViroMaterial = {
   specularTexture?: any; // TODO: types
   normalTexture?: any; // TODO: types
   reflectiveTexture?: ViroCubeMap;
+  /** Light the surface gives off itself, added after lighting. */
+  emissionTexture?: any; // TODO: types
+  emissionColor?: ColorValue;
   diffuseColor?: ColorValue;
   chromaKeyFilteringColor?: ColorValue;
   wrapS?: "Clamp" | "Repeat" | "Mirror";
@@ -167,6 +168,19 @@ export type ViroMaterialDict = {
   [key: string]: ViroMaterial;
 };
 
+let warnedNoAssetRegistry = false;
+
+// Once per app run: without a registry every `require()` texture is skipped the same way.
+function warnNoAssetRegistry() {
+  if (warnedNoAssetRegistry) {
+    return;
+  }
+  warnedNoAssetRegistry = true;
+  console.warn(
+    "ViroMaterials: React Native's AssetRegistry is not available, so textures given as require() are skipped"
+  );
+}
+
 export class ViroMaterials {
   static createMaterials(materials: ViroMaterialDict) {
     var result: any = {};
@@ -186,13 +200,30 @@ export class ViroMaterials {
               reflectiveShape[cubeMapTexture] = cubeMapSource;
             }
             resultMaterial[prop] = reflectiveShape;
-          } else if (material[prop].hasOwnProperty("source")) {
+          } else if (material[prop] == null) {
+            console.warn(
+              `ViroMaterials: material "${key}" has no texture for "${prop}"`
+            );
+          } else if (
+            Object.prototype.hasOwnProperty.call(material[prop], "source")
+          ) {
             var source = resolveAssetSource(material[prop]["source"]);
-            resultMaterial[prop] = material[prop];
-            resultMaterial[prop]["source"] = source;
+            if (!source) {
+              console.warn(
+                `ViroMaterials: the source of "${prop}" in material "${key}" did not resolve to an asset`
+              );
+            }
+            // A copy: the caller's material is reused, and a source already
+            // resolved is not an asset to resolve again.
+            resultMaterial[prop] = { ...material[prop], source };
           } else {
             var assetType = "unknown";
             if (typeof material[prop] !== "object") {
+              const getAssetByID = getAssetByIDFunction();
+              if (!getAssetByID) {
+                warnNoAssetRegistry();
+                continue;
+              }
               var asset = getAssetByID(material[prop]);
               if (asset) {
                 assetType = asset.type;
@@ -203,6 +234,10 @@ export class ViroMaterials {
             if (source) {
               source["type"] = assetType;
               resultMaterial[prop] = source;
+            } else {
+              console.warn(
+                `ViroMaterials: the texture "${prop}" in material "${key}" did not resolve to an asset`
+              );
             }
           }
         } else if (prop.endsWith("color") || prop.endsWith("Color")) {
@@ -211,11 +246,11 @@ export class ViroMaterials {
         } else if (prop === "semanticMask") {
           const config = material[prop] as ViroSemanticMaskConfig;
           let labelMask = 0;
-          for (const label of config.labels) {
+          for (const label of config?.labels ?? []) {
             labelMask |= kSemanticLabelBit[label] ?? 0;
           }
           resultMaterial["semanticMask"] = {
-            mode: config.mode,
+            mode: config?.mode,
             labelMask,
           };
         } else {

@@ -9,24 +9,33 @@
  *
  * VR-specific surface has no web counterpart and is a graceful no-op:
  * `vrModeEnabled`, `onExitViro`, and `recenterTracking` do nothing on web
- * (there is no headset target). `project`/`unproject` are provided by the
- * renderer where available.
+ * (there is no headset target).
  *
  * Copyright © 2026 ReactVision. All rights reserved.
  */
 import * as React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
   type ViroHandle,
+  type ViroWebRenderer,
   type ViroWebRendererOptions,
 } from "@reactvision/viro-web-renderer";
 import {
   ViroRendererContext,
   ViroParentNodeContext,
 } from "./Web/ViroWebContext";
-import { useViroWebRenderer } from "./Web/viroRendererHost";
+import {
+  acquireViroWebRenderer,
+  releaseViroWebRenderer,
+} from "./Web/viroRendererHost";
 import { useViroReticle, type ViroReticleProps } from "./Web/useViroReticle";
+import { useViroContextRestore } from "./Web/useViroContextRestore";
+import { defaultCameraView, installDefaultCamera, setCameraView } from "./Web/viroDrag";
+import { projectPoint, requireScene, unprojectPoint } from "./Web/viroProjection";
+import { useViroWebCapture } from "./Web/viroCapture";
 import { useViroUsagePing } from "./Utilities/ViroUsagePing";
+import { attachVirtualCamera3D, type ViroVirtualCameraOptions } from "./Web/viroVirtualCamera";
+import { ViroWebStartError, webRendererStartMessage } from "./Web/viroStartError";
 
 type SceneDescriptor = { scene: React.ComponentType<any>; passProps?: any };
 
@@ -37,6 +46,10 @@ type Props = {
   vrModeEnabled?: boolean; // no-op on web
   onExitViro?: () => void; // no-op on web
   webRendererOptions?: Omit<ViroWebRendererOptions, "canvas">;
+  /** Web only: as on Viro3DSceneNavigator. */
+  onWebRendererError?: (error: unknown) => void;
+  /** Web only: as on Viro3DSceneNavigator. */
+  virtualCamera?: boolean | Omit<ViroVirtualCameraOptions, "floorY">;
   [key: string]: any;
 } & ViroReticleProps;
 
@@ -84,21 +97,65 @@ function resolveArgs(
 export function ViroSceneNavigator(props: Props) {
   useViroUsagePing("scene");
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  // One renderer per canvas, kept across StrictMode's unmount/remount and torn
-  // down (render loop included) on a real unmount. See viroRendererHost.
-  const renderer = useViroWebRenderer(canvasRef, props.webRendererOptions, (err) =>
-    console.error("[Viro web] failed to initialize renderer:", err),
-  );
+  const capture = useViroWebCapture(canvasRef);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const virtual = props.virtualCamera ? (props.virtualCamera === true ? {} : props.virtualCamera) : null;
+  const virtualRef = useRef(virtual);
+  virtualRef.current = virtual;
+  const [renderer, setRenderer] = useState<ViroWebRenderer | null>(null);
+  const rendererRef = useRef(renderer);
+  rendererRef.current = renderer;
   useViroReticle(renderer, props);
   const rootNode = useMemo<ViroHandle>(
     () => (renderer ? renderer.scene.getRootNode() : 0),
     [renderer],
   );
+  const [startError, setStartError] = useState<string | null>(null);
 
   const [stack, setStack] = useState<Stack>(() => {
     const key = props.initialSceneKey ?? randomTag();
     return { dict: { [key]: props.initialScene }, history: [key] };
   });
+
+  // Renderer bootstrap, as in Viro3DSceneNavigator.web: one renderer per
+  // canvas across StrictMode remounts (see viroRendererHost), and a fresh
+  // canvas + renderer per context-restore generation.
+  const generation = useViroContextRestore(renderer, () => setRenderer(null));
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let active = true;
+    acquireViroWebRenderer(canvas, props.webRendererOptions).then(
+      (created) => {
+        if (!active) return;
+        setStartError(null);
+        setRenderer(created);
+      },
+      (err) => {
+        console.error("[Viro web] failed to initialize renderer:", err);
+        if (!active) return;
+        setStartError(webRendererStartMessage(err));
+        props.onWebRendererError?.(err);
+      },
+    );
+    return () => {
+      active = false;
+      releaseViroWebRenderer(canvas);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [generation]);
+
+  // What dragging casts its rays through, until a camera component takes over.
+  // The virtual camera publishes its own view.
+  const virtualOn = virtual !== null;
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!renderer || !canvas || virtualOn) return;
+    setCameraView(renderer.scene, defaultCameraView(canvas));
+    return () => setCameraView(renderer.scene, null);
+  }, [renderer, virtualOn]);
+  // What a released ViroCamera returns to.
+  useEffect(() => (renderer && rootNode ? installDefaultCamera(renderer.scene, rootNode) : undefined), [renderer, rootNode]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -108,6 +165,13 @@ export function ViroSceneNavigator(props: Props) {
     renderer.resize();
     return () => observer.disconnect();
   }, [renderer]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const opts = virtualRef.current;
+    if (!renderer || !rootNode || !container || !opts) return;
+    return attachVirtualCamera3D(renderer.scene, rootNode, container, opts);
+  }, [renderer, rootNode, virtualOn]);
 
   // Scene-stack operations. Each mutates the keyed dictionary + history; the
   // rendered scene is always the last key in history.
@@ -162,21 +226,24 @@ export function ViroSceneNavigator(props: Props) {
       });
     },
     recenterTracking: () => {}, // no VR recenter on web
-    project: async (point: [number, number, number]) =>
-      (renderer as any)?.project?.(point) ?? point,
-    unproject: async (point: [number, number, number]) =>
-      (renderer as any)?.unproject?.(point) ?? point,
+    // Through a ref: this object is made once, before the renderer exists.
+    project: async (point: number[]) => projectPoint(requireScene(rendererRef.current), point),
+    unproject: async (point: number[]) => unprojectPoint(requireScene(rendererRef.current), point),
+    takeScreenshot: capture.takeScreenshot,
+    startVideoRecording: capture.startVideoRecording,
+    stopVideoRecording: capture.stopVideoRecording,
     viroAppProps: props.viroAppProps ?? {},
   });
   sceneNavigatorRef.current.viroAppProps = props.viroAppProps ?? {};
+  useImperativeHandle(props.ref, () => ({ sceneNavigator: sceneNavigatorRef.current }), []);
 
   const topKey = stack.history[stack.history.length - 1];
   const descriptor = stack.dict[topKey];
   const SceneComponent = descriptor?.scene;
 
   return (
-    <div style={containerStyle}>
-      <canvas ref={canvasRef} style={canvasStyle} />
+    <div ref={containerRef} style={containerStyle}>
+      <canvas key={generation} ref={canvasRef} style={canvasStyle} />
       {renderer && rootNode && SceneComponent ? (
         <ViroRendererContext.Provider value={renderer}>
           <ViroParentNodeContext.Provider value={rootNode}>
@@ -189,6 +256,7 @@ export function ViroSceneNavigator(props: Props) {
           </ViroParentNodeContext.Provider>
         </ViroRendererContext.Provider>
       ) : null}
+      <ViroWebStartError message={startError} />
     </div>
   );
 }

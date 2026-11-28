@@ -29,7 +29,7 @@ ViroReact is MIT licensed and free forever.
 | iOS (ARKit)          | ✅ | Deployment target 15.1 |
 | Android (ARCore)     | ✅ | |
 | Meta Horizon OS      | ✅ | Quest 2 / Pro / 3 / 3S through OpenXR; mixed reality on Quest 3 / 3S |
-| Apple visionOS       | ✅ | Needs the optional `@reactvision/react-native-visionos` peer; deployment target 26.0 |
+| Apple visionOS       | ✅ | `@reactvision/react-native-visionos` 0.88.x alongside `react-native` 0.88; deployment target 26.0 |
 | Web (WebGL2 / WASM)  | ✅ | Needs the optional `@reactvision/viro-web-renderer` peer |
 
 On Meta Quest, `StudioSceneNavigator` renders with HDR off, because the HDR composite hides the passthrough layer there. PBR needs HDR, so a material with the `PBR` lighting model, which Studio materials and glTF models use by default, is shaded as `Blinn`: its roughness, metalness and ambient occlusion map have no effect, and a Studio scene looks flatter than it does on a phone.
@@ -52,7 +52,7 @@ For step-by-step setup instructions, including platform-specific permissions and
 
 ### iOS Simulator builds
 
-Viro's iOS binaries (`ios/dist/lib/libViroReact.a` and `ViroKit.framework`) are built for arm64 devices only and have no simulator slice. The Expo config plugin writes every Viro pod into the Podfile inside an `if ENV['VIRO_IOS_PODS'] != 'skip'` block, so a simulator build can leave them out:
+Viro's iOS binaries (`ios/dist/lib/ViroReact.xcframework` and `ios/dist/ViroRenderer/ViroKit.xcframework`) carry only the arm64 device slice and have no simulator slice. The Expo config plugin writes every Viro pod into the Podfile inside an `if ENV['VIRO_IOS_PODS'] != 'skip'` block, so a simulator build can leave them out:
 
 ```bash
 cd ios
@@ -63,6 +63,10 @@ pod install                      # before a device build, to bring the Viro pods
 With the pods skipped, the app has no Viro native modules. Viro's JS still imports, but scenes cannot render, so guard Viro screens behind a check such as `isARSupportedOnDevice()` (it resolves `{ isARSupported: false }` when the native module is missing).
 
 The block is regenerated on every `expo prebuild`; there is no need to edit the Podfile by hand. Earlier plugin versions also set `EXCLUDED_ARCHS[sdk=iphonesimulator*] = arm64` on the app target, which made Apple-silicon simulators reject the app. The plugin now removes that setting on the next prebuild.
+
+### Android release builds (Expo SDK 58)
+
+Expo SDK 58 turns R8 code shrinking on for Android release builds (`android.enableMinifyInReleaseBuilds`). Viro ships the R8 rules its native libraries need, and `@reactvision/react-viro-onnx` 1.0.3 or newer ships the ones ONNX Runtime needs. Before shipping, build a minified release APK and open it on a device: R8 problems show up only there, as a crash at launch or when a feature first runs.
 
 ## MCP Server
 

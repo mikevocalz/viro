@@ -106,6 +106,18 @@ export interface CanvasInViroInputProps {
   [key: string]: any;
 }
 
+/**
+ * What `canvasSource(surface)` returns. rive.5 and later return only the
+ * surface id, and the renderer looks the producer's buffer up by that id
+ * (`nitro_canvas_lookup_v2`). Older releases also sent the size. Viro's panels
+ * add `width` and `height` from the surface either way.
+ */
+export interface CanvasSourceValue {
+  canvasSource: number;
+  width?: number;
+  height?: number;
+}
+
 export interface NitroCanvasModule {
   createCanvasSurface(options: {
     width: number;
@@ -114,7 +126,7 @@ export interface NitroCanvasModule {
     sRGB?: boolean;
     androidRoute?: CanvasBackingRoute;
   }): CanvasSurface;
-  canvasSource(surface: CanvasSurface): unknown;
+  canvasSource(surface: CanvasSurface): CanvasSourceValue;
   GLES3Producer: new (init: GLES3ProducerInit) => GLES3Producer;
   RiveProducer: new (init: RiveProducerInit) => RiveProducer;
   createRiveCanvasRuntime(surface: CanvasSurface, options: RiveCanvasOptions): Promise<any>;

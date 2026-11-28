@@ -1,18 +1,12 @@
 /**
- * Web implementation of ViroVideo.
+ * Web implementation of ViroVideo — a surface textured with a playing
+ * `<video>`, each decoded frame uploaded into the surface's (unlit) material.
  *
- * Uses a reusable GPU source texture when the active WASM renderer supports it,
- * falling back to RGBA uploads for older binaries. Playback lifecycle mirrors
- * the native surface: buffering, time/duration updates, finish, error and seek.
+ * MVP scope: source, width/height, paused, loop, muted, volume, onFinish/onError,
+ * onBufferStart/End, onUpdateTime, stereoMode and the ref's seekToTime.
+ * `resizeMode` is a follow-up.
  */
-import * as React from "react";
-import {
-  forwardRef,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ViroLightingModel,
   ViroTextureChannel,
@@ -23,12 +17,15 @@ import { useViroFlexSlot } from "./Web/ViroFlexSlotContext";
 import { useViroScene } from "./Web/ViroWebContext";
 import { resolveImageSource } from "./Web/viroImageLoader";
 import {
-  attachWebVideoLifecycle,
-  seekHtmlVideo,
-  startWebVideoTexturePump,
-} from "./Web/viroWebVideo";
+  applyStereoMode,
+  forwardMediaEvents,
+  playWhenAllowed,
+  seekMedia,
+  streamVideoTexture,
+  type ViroMediaEventProps,
+} from "./Web/viroMedia";
 
-type Props = ViroWebNodeProps & {
+type Props = ViroWebNodeProps & ViroMediaEventProps & {
   source: unknown;
   width?: number;
   height?: number;
@@ -36,108 +33,112 @@ type Props = ViroWebNodeProps & {
   loop?: boolean;
   muted?: boolean;
   volume?: number;
-  onBufferStart?: () => void;
-  onBufferEnd?: () => void;
   onFinish?: () => void;
-  onUpdateTime?: (currentTime: number, totalTime: number) => void;
   onError?: (error: unknown) => void;
   [key: string]: any;
 };
 
-export type ViroWebVideoHandle = {
-  seekToTime(timeInSeconds: number): void;
-};
+export function ViroVideo(props: Props): null {
+  const scene = useViroScene();
+  const url = resolveImageSource(props.source);
 
-export const ViroVideo = forwardRef<ViroWebVideoHandle, Props>(
-  function ViroVideo(props, ref) {
-    const scene = useViroScene();
-    const url = resolveImageSource(props.source);
-    const [aspect, setAspect] = useState(1);
-    const slot = useViroFlexSlot();
-    const sizePropSet = slot != null || props.width != null || props.height != null;
-    const width = slot?.width ?? props.width ?? 1;
-    const height = slot?.height ?? props.height ?? (sizePropSet ? 1 : width / aspect);
+  // With neither size prop given the surface takes the source's aspect ratio at one
+  // unit wide, the rule the phone bridges apply. 1 until the metadata loads.
+  const [aspect, setAspect] = useState(1);
+  // Inside a ViroFlexView the layout decides the size, as it does natively, and
+  // that counts as the size being set: the slot does not grow to the video.
+  const slot = useViroFlexSlot();
+  const sizePropSet = slot != null || props.width != null || props.height != null;
+  const width = slot?.width ?? props.width ?? 1;
+  const height = slot?.height ?? props.height ?? (sizePropSet ? 1 : width / aspect);
 
-    const geometryRef = useRef<ViroHandle>(0);
-    useViroNode(
-      props,
-      (s) => {
-        const geo = s.createSurface(width, height);
-        geometryRef.current = geo;
-        return geo;
-      },
-      true,
-      sizePropSet ? undefined : aspect,
-    );
+  const geometryRef = useRef<ViroHandle>(0);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  useViroNode(
+    props,
+    (s) => {
+      const geo = s.createSurface(width, height);
+      geometryRef.current = geo;
+      return geo;
+    },
+    true,
+    sizePropSet ? `${width}x${height}` : aspect,
+    undefined,
+    { seekToTime: (seconds: number) => seekMedia(videoRef.current, seconds) },
+    false,
+  );
 
-    const videoRef = useRef<HTMLVideoElement | null>(null);
-    const propsRef = useRef(props);
-    propsRef.current = props;
+  const propsRef = useRef(props);
+  propsRef.current = props;
 
-    useImperativeHandle(
-      ref,
-      () => ({
-        seekToTime(timeInSeconds: number) {
-          seekHtmlVideo(videoRef.current, timeInSeconds);
-        },
-      }),
-      [],
-    );
+  // Create the <video> + per-frame texture upload; torn down when the URL changes.
+  useEffect(() => {
+    if (!url) return;
 
-    useEffect(() => {
-      if (!url) return;
+    const video = document.createElement("video");
+    video.src = url;
+    video.crossOrigin = "anonymous";
+    video.playsInline = true;
+    videoRef.current = video;
+    const stopEvents = forwardMediaEvents(video, () => propsRef.current);
 
-      const video = document.createElement("video");
-      video.crossOrigin = "anonymous";
-      video.playsInline = true;
-      video.preload = "auto";
-      videoRef.current = video;
-
-      const material = scene.createMaterial();
-      scene.setMaterialLightingModel(material, ViroLightingModel.Constant);
-
-      const detachLifecycle = attachWebVideoLifecycle(video, () => propsRef.current);
-      const stopPump = startWebVideoTexturePump(scene, video, (texture) => {
-        const geo = geometryRef.current;
-        if (!geo) return;
+    const material = scene.createMaterial();
+    scene.setMaterialLightingModel(material, ViroLightingModel.Constant);
+    let appliedGeometry: ViroHandle = 0;
+    const stopTexture = streamVideoTexture(scene, video, (texture, changed) => {
+      if (changed) {
+        applyStereoMode(scene, texture, propsRef.current.stereoMode);
         scene.setMaterialTexture(material, ViroTextureChannel.Diffuse, texture);
-        scene.setGeometryMaterial(geo, material);
-      });
-
-      const onMetadata = () => {
-        if (video.videoWidth > 0 && video.videoHeight > 0) {
-          setAspect(video.videoWidth / video.videoHeight);
-        }
-      };
-      video.addEventListener("loadedmetadata", onMetadata);
-      video.src = url;
-      video.load();
-
-      return () => {
-        stopPump();
-        detachLifecycle();
-        video.removeEventListener("loadedmetadata", onMetadata);
-        video.pause();
-        video.removeAttribute("src");
-        video.load();
-        videoRef.current = null;
-        scene.destroyMaterial(material);
-      };
-    }, [scene, url]);
-
-    useEffect(() => {
-      const video = videoRef.current;
-      if (!video) return;
-      video.loop = props.loop ?? false;
-      video.muted = props.muted ?? false;
-      if (props.volume != null) video.volume = props.volume;
-      if (props.paused ?? false) {
-        video.pause();
-      } else {
-        video.play().catch((error) => propsRef.current.onError?.(error));
       }
-    }, [props.paused, props.loop, props.muted, props.volume, scene, url]);
+      // Read per frame rather than capturing: the surface is rebuilt when the
+      // video's aspect ratio arrives, which replaces the handle.
+      const geo = geometryRef.current;
+      if (geo && geo !== appliedGeometry) {
+        scene.setGeometryMaterial(geo, material);
+        appliedGeometry = geo;
+      }
+    });
 
-    return null;
-  },
-);
+    const onEnded = () => propsRef.current.onFinish?.();
+    const onErr = () => propsRef.current.onError?.(new Error(`video failed: ${url}`));
+    const onMetadata = () => {
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        setAspect(video.videoWidth / video.videoHeight);
+      }
+    };
+    video.addEventListener("ended", onEnded);
+    video.addEventListener("error", onErr);
+    video.addEventListener("loadedmetadata", onMetadata);
+
+    return () => {
+      stopTexture();
+      stopEvents();
+      video.removeEventListener("ended", onEnded);
+      video.removeEventListener("error", onErr);
+      video.removeEventListener("loadedmetadata", onMetadata);
+      video.pause();
+      video.src = "";
+      videoRef.current = null;
+      scene.destroyMaterial(material);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, url, props.stereoMode]);
+
+  // Live playback controls applied to the current <video>.
+  // Keyed on what the element is built from: a recreated element starts
+  // paused at frame zero until this runs again.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.loop = props.loop ?? false;
+    if (props.volume != null) v.volume = props.volume;
+    if (props.paused ?? false) {
+      v.muted = props.muted ?? false;
+      v.pause();
+      return;
+    }
+    return playWhenAllowed(v, props.muted ?? false, (err) => propsRef.current.onError?.(err));
+  }, [props.paused, props.loop, props.muted, props.volume, scene, url, props.stereoMode]);
+
+  return null;
+}
