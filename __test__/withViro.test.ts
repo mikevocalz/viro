@@ -1,7 +1,11 @@
 import { describe, expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { withDefaultInfoPlist, withViroTelemetryInfoPlist } from "../plugins/withViroIos";
+import {
+  removeExcludedSimulatorArchitectures,
+  withDefaultInfoPlist,
+  withViroTelemetryInfoPlist,
+} from "../plugins/withViroIos";
 import { withViroAndroid } from "../plugins/withViroAndroid";
 import {
   noInfoPlistDefinitionsAppConfigAfter,
@@ -211,5 +215,75 @@ describe("telemetry option", () => {
       );
       expect(await telemetryMetaAfter(telemetry, ["false"])).toEqual([]);
     }
+  });
+});
+
+describe("simulator architectures", () => {
+  const KEY = '"EXCLUDED_ARCHS[sdk=iphonesimulator*]"';
+
+  function projectWith(settings: Record<string, string>[]): any {
+    const section: Record<string, unknown> = {};
+    settings.forEach((buildSettings, index) => {
+      section[`ID${index}`] = { isa: "XCBuildConfiguration", buildSettings };
+      section[`ID${index}_comment`] = "Debug";
+    });
+    return { pbxXCBuildConfigurationSection: () => section };
+  }
+
+  test("removes the arm64 exclusion earlier versions wrote, and keeps any other value", () => {
+    const project = projectWith([
+      { PRODUCT_NAME: "app", [KEY]: '"arm64"' },
+      { PRODUCT_NAME: "app", [KEY]: "arm64" },
+      { PRODUCT_NAME: "app", [KEY]: '"x86_64"' },
+      { PRODUCT_NAME: "app" },
+    ]);
+    const section = removeExcludedSimulatorArchitectures(project).pbxXCBuildConfigurationSection();
+    expect(section.ID0.buildSettings).not.toHaveProperty(KEY);
+    expect(section.ID1.buildSettings).not.toHaveProperty(KEY);
+    expect(section.ID2.buildSettings[KEY]).toBe('"x86_64"');
+    expect(section.ID3.buildSettings).toEqual({ PRODUCT_NAME: "app" });
+  });
+});
+
+describe("Quest permissions", () => {
+  async function permissionsAfter(xRMode: string[]) {
+    const props = { android: { xRMode } };
+    const config: any = withViroAndroid(
+      { name: "app", slug: "app", plugins: [["@reactvision/react-viro", props]] } as any,
+      props as any
+    );
+    const result = await config.mods.android.manifest({
+      ...config,
+      modResults: {
+        manifest: {
+          $: {},
+          "uses-permission": [],
+          application: [{ $: {}, activity: [{ "intent-filter": [{ category: [] }] }] }],
+        },
+      },
+      modRequest: {
+        platform: "android",
+        modName: "manifest",
+        projectRoot: "/",
+        platformProjectRoot: "/",
+        introspect: false,
+      },
+    });
+    return result.modResults.manifest["uses-permission"].map((p: any) => p.$);
+  }
+
+  test("a Quest build declares both hand tracking names and removes WRITE_EXTERNAL_STORAGE", async () => {
+    const permissions = await permissionsAfter(["AR", "QUEST"]);
+    expect(permissions).toContainEqual({ "android:name": "com.oculus.permission.HAND_TRACKING" });
+    expect(permissions).toContainEqual({ "android:name": "horizonos.permission.HAND_TRACKING" });
+    expect(permissions).toContainEqual({
+      "android:name": "android.permission.WRITE_EXTERNAL_STORAGE",
+      "tools:node": "remove",
+    });
+  });
+
+  test("a phone build leaves WRITE_EXTERNAL_STORAGE alone", async () => {
+    const names = (await permissionsAfter(["AR"])).map((p: any) => p["android:name"]);
+    expect(names).not.toContain("android.permission.WRITE_EXTERNAL_STORAGE");
   });
 });

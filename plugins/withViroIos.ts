@@ -4,12 +4,12 @@ import {
   XcodeProject,
   withDangerousMod,
   withInfoPlist,
-  withPlugins,
   withXcodeProject,
 } from "@expo/config-plugins";
 import { ExpoConfig } from "@expo/config-types";
 import fs from "fs";
 import path from "path";
+import { resolveViroOptions } from "./util/viroPluginOptions";
 import { DEFAULTS, ViroConfigurationOptions } from "./withViro";
 
 /**
@@ -89,7 +89,7 @@ function insertBeforeLine(contents: string, anchor: string, insert: string): str
   const index = lines.findIndex((line) => line.includes(anchor));
   if (index === -1) {
     throw new Error(
-      `[@reactvision/react-viro] Cannot find "${anchor}" in the Podfile, so the Viro pods cannot be added.`
+      `[@reactvision/react-viro] Unable to find "${anchor}" in the Podfile, so the Viro pods cannot be added.`
     );
   }
   return [...lines.slice(0, index), insert, ...lines.slice(index)].join("\n");
@@ -100,7 +100,7 @@ function insertAfterLine(contents: string, anchor: string, insert: string): stri
   const index = lines.findIndex((line) => line.includes(anchor));
   if (index === -1) {
     throw new Error(
-      `[@reactvision/react-viro] Cannot find "${anchor}" in the Podfile, so the ARCore weak-linking hook cannot be added.`
+      `[@reactvision/react-viro] Unable to find "${anchor}" in the Podfile, so the ARCore weak-linking hook cannot be added.`
     );
   }
   return [...lines.slice(0, index + 1), insert, ...lines.slice(index + 1)].join("\n");
@@ -169,13 +169,9 @@ export function applyViroPodfile(podfile: string, options: ViroPodfileOptions): 
     pods += `\n    pod 'ARCore/Semantics', '~> 1.51.0'`;
   }
 
-  pods +=
-    `\n\n    # ViroReact requires the React Native New Architecture\n` +
-    `    if ENV['RCT_NEW_ARCH_ENABLED'] != '1'\n` +
-    `      raise "ViroReact requires New Architecture to be enabled. Please set RCT_NEW_ARCH_ENABLED=1 in ios/.xcode.env"\n` +
-    `    end\n` +
-    `  end\n` +
-    `  ${PODS_END}`;
+  // No RCT_NEW_ARCH_ENABLED check: React Native 0.88 has only the New
+  // Architecture, so an app that does not set the variable still builds it.
+  pods += `\n  end\n  ${PODS_END}`;
 
   // The user's iosLinkage wins; with ARCore/Semantics and no setting, default to dynamic.
   const effectiveLinkage = iosLinkage || (shouldIncludeSemantics ? "dynamic" : undefined);
@@ -237,15 +233,11 @@ export function applyViroPodfile(podfile: string, options: ViroPodfileOptions): 
   return data;
 }
 
-function readViroPodOptions(config: ExpoConfig): Omit<ViroPodfileOptions, "viroIosRoot"> {
-  const pluginConfig = Array.isArray(config.plugins)
-    ? config.plugins.find(
-        (plugin) => Array.isArray(plugin) && plugin[0] === "@reactvision/react-viro"
-      )
-    : undefined;
-  if (!Array.isArray(pluginConfig) || pluginConfig.length < 2) return {};
-
-  const options = pluginConfig[1] as ViroConfigurationOptions;
+function readViroPodOptions(
+  config: ExpoConfig,
+  props?: ViroConfigurationOptions
+): Omit<ViroPodfileOptions, "viroIosRoot"> {
+  const options = resolveViroOptions(config, props);
   // Resolve the unified provider prop; the old props override it for backward compat.
   // Default to "reactvision" only when rvApiKey is present (implies RV intent).
   const defaultProvider = options.rvApiKey ? "reactvision" : undefined;
@@ -260,7 +252,7 @@ function readViroPodOptions(config: ExpoConfig): Omit<ViroPodfileOptions, "viroI
   };
 }
 
-const withViroPods = (config: ExpoConfig) =>
+const withViroPods = (config: ExpoConfig, props?: ViroConfigurationOptions) =>
   withDangerousMod(config, [
     "ios",
     async (newConfig) => {
@@ -271,7 +263,7 @@ const withViroPods = (config: ExpoConfig) =>
       const podfile = await fs.promises.readFile(podfilePath, "utf-8");
       const updated = applyViroPodfile(podfile, {
         viroIosRoot: resolveViroIosRelativePath(projectRoot, root),
-        ...readViroPodOptions(config),
+        ...readViroPodOptions(config, props),
       });
       if (updated !== podfile) {
         await fs.promises.writeFile(podfilePath, updated, "utf-8");
@@ -319,6 +311,9 @@ export function removeSimulatorArm64Exclusion(
   return project;
 }
 
+/** Upstream ReactVision's name for {@link removeSimulatorArm64Exclusion}. */
+export const removeExcludedSimulatorArchitectures = removeSimulatorArm64Exclusion;
+
 const withoutSimulatorArm64Exclusion: ConfigPlugin = (config) =>
   withXcodeProject(config, (newConfig) => {
     newConfig.modResults = removeSimulatorArm64Exclusion(newConfig.modResults);
@@ -327,7 +322,7 @@ const withoutSimulatorArm64Exclusion: ConfigPlugin = (config) =>
 
 export const withDefaultInfoPlist: ConfigPlugin<ViroConfigurationOptions> = (
   config,
-  _props
+  props
 ) => {
   let savePhotosPermission = DEFAULTS.ios.savePhotosPermission;
   let photosPermission = DEFAULTS.ios.photosPermission;
@@ -342,35 +337,27 @@ export const withDefaultInfoPlist: ConfigPlugin<ViroConfigurationOptions> = (
   let geospatialAnchorProvider: string | undefined;
   let includeARCore: boolean | undefined;
 
-  if (Array.isArray(config.plugins)) {
-    const pluginConfig = config?.plugins?.find(
-      (plugin) =>
-        Array.isArray(plugin) && plugin[0] === "@reactvision/react-viro"
-    );
-    if (Array.isArray(pluginConfig) && pluginConfig.length > 1) {
-      const pluginOptions = pluginConfig[1] as ViroConfigurationOptions;
-      savePhotosPermission =
-        pluginOptions.ios?.savePhotosPermission || savePhotosPermission;
-      photosPermission = pluginOptions.ios?.photosPermission || photosPermission;
-      microphoneUsagePermission =
-        pluginOptions.ios?.microphoneUsagePermission || microphoneUsagePermission;
-      cameraUsagePermission =
-        pluginOptions.ios?.cameraUsagePermission || cameraUsagePermission;
-      locationUsagePermission =
-        pluginOptions.ios?.locationUsagePermission || locationUsagePermission;
-      googleCloudApiKey = pluginOptions.googleCloudApiKey;
-      rvApiKey = pluginOptions.rvApiKey;
-      rvProjectId = pluginOptions.rvProjectId;
-      rvEndpoint = pluginOptions.rvEndpoint;
-      // Resolve unified provider prop; old props override for backward compat.
-      // Default to "reactvision" only when rvApiKey is present (implies RV intent).
-      const defaultProvider2 = pluginOptions.rvApiKey ? "reactvision" : undefined;
-      const legacyOpts2 = pluginOptions as { cloudAnchorProvider?: string; geospatialAnchorProvider?: string };
-      cloudAnchorProvider = legacyOpts2.cloudAnchorProvider ?? pluginOptions.provider ?? defaultProvider2;
-      geospatialAnchorProvider = legacyOpts2.geospatialAnchorProvider ?? pluginOptions.provider ?? defaultProvider2;
-      includeARCore = pluginOptions.ios?.includeARCore;
-    }
-  }
+  const pluginOptions = resolveViroOptions(config, props);
+  savePhotosPermission =
+    pluginOptions.ios?.savePhotosPermission || savePhotosPermission;
+  photosPermission = pluginOptions.ios?.photosPermission || photosPermission;
+  microphoneUsagePermission =
+    pluginOptions.ios?.microphoneUsagePermission || microphoneUsagePermission;
+  cameraUsagePermission =
+    pluginOptions.ios?.cameraUsagePermission || cameraUsagePermission;
+  locationUsagePermission =
+    pluginOptions.ios?.locationUsagePermission || locationUsagePermission;
+  googleCloudApiKey = pluginOptions.googleCloudApiKey;
+  rvApiKey = pluginOptions.rvApiKey;
+  rvProjectId = pluginOptions.rvProjectId;
+  rvEndpoint = pluginOptions.rvEndpoint;
+  // Resolve unified provider prop; old props override for backward compat.
+  // Default to "reactvision" only when rvApiKey is present (implies RV intent).
+  const defaultProvider2 = pluginOptions.rvApiKey ? "reactvision" : undefined;
+  const legacyOpts2 = pluginOptions as { cloudAnchorProvider?: string; geospatialAnchorProvider?: string };
+  cloudAnchorProvider = legacyOpts2.cloudAnchorProvider ?? pluginOptions.provider ?? defaultProvider2;
+  geospatialAnchorProvider = legacyOpts2.geospatialAnchorProvider ?? pluginOptions.provider ?? defaultProvider2;
+  includeARCore = pluginOptions.ios?.includeARCore;
 
   if (!config.ios) config.ios = {};
   if (!config.ios.infoPlist) config.ios.infoPlist = {};
@@ -414,29 +401,25 @@ export const withDefaultInfoPlist: ConfigPlugin<ViroConfigurationOptions> = (
 
 // A mod rather than config.ios.infoPlist, which is merged over an existing Info.plist and so
 // can add a key but never remove one.
-export const withViroTelemetryInfoPlist = (config: ExpoConfig) =>
-  withInfoPlist(config, (newConfig) => {
-    const pluginConfig = newConfig.plugins?.find(
-      (plugin) => Array.isArray(plugin) && plugin[0] === "@reactvision/react-viro"
-    );
-    const options = Array.isArray(pluginConfig)
-      ? (pluginConfig[1] as ViroConfigurationOptions | undefined)
-      : undefined;
-    if (options?.telemetry === false) {
+export const withViroTelemetryInfoPlist = (config: ExpoConfig, props?: ViroConfigurationOptions) => {
+  const options = resolveViroOptions(config, props);
+  return withInfoPlist(config, (newConfig) => {
+    if (options.telemetry === false) {
       newConfig.modResults.ViroTelemetryEnabled = false;
     } else {
       delete newConfig.modResults.ViroTelemetryEnabled;
     }
     return newConfig;
   });
+};
 
 export const withViroIos: ConfigPlugin<ViroConfigurationOptions> = (
   config,
   props
 ) => {
-  config = withPlugins(config, [[withViroPods, props]]);
+  config = withViroPods(config, props);
   withDefaultInfoPlist(config, props);
-  config = withViroTelemetryInfoPlist(config);
+  config = withViroTelemetryInfoPlist(config, props);
   withEnabledBitcode(config);
   withoutSimulatorArm64Exclusion(config);
   return config;

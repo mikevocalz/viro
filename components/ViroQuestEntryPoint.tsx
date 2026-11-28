@@ -53,6 +53,10 @@ export function ViroQuestEntryPoint() {
 
   React.useEffect(() => VRQuestNavigatorBridge.onIntent(setIntent), []);
 
+  // The panel's viroAppProps, kept live: the panel re-renders, the scene sees the new object.
+  const [appProps, setAppProps] = React.useState<any>(() => VRQuestNavigatorBridge.getAppProps());
+  React.useEffect(() => VRQuestNavigatorBridge.onAppProps(setAppProps), []);
+
   // VRActivity also ends without exitVRScene(), when the wearer quits from the
   // system menu or Horizon OS brings the panel forward, and its surface unmounts
   // either way. The flag clears when the last surface unmounts, even if the
@@ -101,7 +105,7 @@ export function ViroQuestEntryPoint() {
   React.useEffect(() => {
     if (!intent) return;
     const t = setTimeout(() => {
-      const tag = findNodeHandle(navRef.current);
+      const tag = findNodeHandle(navRef.current?._component ?? null);
       if (tag != null) VRQuestNavigatorBridge.setViewTag(tag);
     }, 100);
     return () => {
@@ -131,6 +135,8 @@ export function ViroQuestEntryPoint() {
           key={intent.intentKey}
           initialScene={initialScene}
           {...rendererConfig}
+          viroAppProps={appProps}
+          exposeArSceneNavigator
           style={StyleSheet.absoluteFill}
         />
       </StudioSceneErrorBoundary>

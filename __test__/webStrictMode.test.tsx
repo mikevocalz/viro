@@ -24,6 +24,9 @@ function mockMakeRenderer(canvas: HTMLCanvasElement) {
   let next = 2;
   const ROOT = 1;
   const destroyed = new Set<number>();
+  // The 3D and scene navigators add a default camera node under the root
+  // (installDefaultCamera); it is not scene content.
+  const cameras = new Set<number>();
   const children = new Map<number, Set<number>>();
   const lights = new Map<number, Set<number>>();
   const errors: string[] = [];
@@ -48,6 +51,7 @@ function mockMakeRenderer(canvas: HTMLCanvasElement) {
     removeLightFromNode: (parent: number, light: number) => lights.get(parent)?.delete(light),
     destroyLight: (h: number) => destroyed.add(h),
     setPortalEntrance: (portal: number, frame: number) => attach(children, portal, frame, "frame"),
+    setNodeCamera: (h: number) => cameras.add(h),
     getBuildId: () => "fake",
   };
   const scene = new Proxy(known, {
@@ -71,12 +75,19 @@ function mockMakeRenderer(canvas: HTMLCanvasElement) {
     setNodeAnimationHandlers: jest.fn(),
     clearNodeAnimationHandlers: jest.fn(),
     addAbortListener: jest.fn(() => () => {}),
+    contextListeners: [] as Array<{ onLost(): void; onRestored(): void }>,
+    addContextListener(listener: { onLost(): void; onRestored(): void }) {
+      renderer.contextListeners.push(listener);
+      return () => {
+        renderer.contextListeners = renderer.contextListeners.filter((l) => l !== listener);
+      };
+    },
     // What is drawn: the live subtree under the root.
     liveTree(): number[] {
       const out: number[] = [];
       const walk = (h: number) => {
         for (const c of children.get(h) ?? []) {
-          if (destroyed.has(c)) continue;
+          if (destroyed.has(c) || cameras.has(c)) continue;
           out.push(c);
           walk(c);
         }
@@ -104,6 +115,10 @@ jest.mock("@reactvision/viro-web-renderer", () => {
   const actual = jest.requireActual("@reactvision/viro-web-renderer");
   return {
     ...actual,
+    // Jest maps the renderer to sceneApi.js, which does not carry
+    // TrackingReason (arSession.js does not parse under jest). The AR
+    // navigator reads it on first render.
+    TrackingReason: { None: 0, NoGravity: 1 },
     ViroWebRenderer: {
       // Loading the WASM takes a while; StrictMode's unmount lands inside it.
       create: jest.fn(async ({ canvas }: { canvas: HTMLCanvasElement }) => {
@@ -209,6 +224,43 @@ describe("without StrictMode", () => {
     await settle();
     expect(mockCreated[0].loopRunning()).toBe(false);
     expect(mockCreated[0].dispose).toHaveBeenCalled();
+  });
+});
+
+describe.each(NAVIGATORS)("%s after a WebGL context restore", (_name, Navigator) => {
+  it("builds a new renderer on a fresh canvas and tears the old one down", async () => {
+    await act(async () => {
+      root.render(
+        <React.StrictMode>
+          <Navigator initialScene={{ scene: Scene }} />
+        </React.StrictMode>,
+      );
+    });
+    await settle();
+    expect(mockCreated).toHaveLength(1);
+    const first = mockCreated[0];
+
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    await act(async () => {
+      for (const l of [...first.contextListeners]) {
+        l.onLost();
+        l.onRestored();
+      }
+    });
+    await settle();
+    warn.mockRestore();
+
+    expect(mockCreated).toHaveLength(2);
+    const second = mockCreated[1];
+    expect(second.canvasElement).not.toBe(first.canvasElement);
+    expect(first.loopRunning()).toBe(false);
+    expect(second.loopRunning()).toBe(true);
+    expect(second.errors).toEqual([]);
+    expect(second.liveTree()).toHaveLength(2);
+
+    await act(async () => root.unmount());
+    await settle();
+    expect(second.loopRunning()).toBe(false);
   });
 });
 

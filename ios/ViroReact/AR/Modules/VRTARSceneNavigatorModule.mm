@@ -60,6 +60,8 @@ struct RVVPSSlot {
 // something else flushes it (observed 10 to 40 s late in bridgeless mode).
 // The registry returns the interop wrapper, hence the paper-view unwrap.
 @synthesize viewRegistry_DEPRECATED = _viewRegistry_DEPRECATED;
+// Device events (ViroVPSUploadProgress), as RCTEventEmitter sends them.
+@synthesize callableJSModules = _callableJSModules;
 
 static const int kRVViewLookupMaxFrames = 60;
 
@@ -85,7 +87,13 @@ static const int kRVViewLookupMaxFrames = 60;
         if (found == nil && attempt < kRVViewLookupMaxFrames) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(16 * NSEC_PER_MSEC)),
                            dispatch_get_main_queue(), ^{
-                [weakSelf rv_withViewForTag:reactTag attempt:attempt + 1 block:block];
+                __typeof(self) strongSelf = weakSelf;
+                if (strongSelf) {
+                    [strongSelf rv_withViewForTag:reactTag attempt:attempt + 1 block:block];
+                } else {
+                    // Module is gone; run the block anyway so its promise settles with an error.
+                    block(viewRegistry);
+                }
             });
             return;
         }
@@ -463,10 +471,27 @@ RCT_EXPORT_METHOD(hostCloudAnchor:(nonnull NSNumber *)reactTag
 
 #pragma mark - AR Session Recording Methods
 
+// React Native checks the argument count of a bridge call, so the call without options and
+// the one with them are two methods.
 RCT_EXPORT_METHOD(startRecording:(nonnull NSNumber *)reactTag
                         outputDir:(NSString *)outputDir
                           resolve:(RCTPromiseResolveBlock)resolve
                            reject:(RCTPromiseRejectBlock)reject) {
+    [self rv_startRecording:reactTag outputDir:outputDir depth:NO resolve:resolve];
+}
+
+RCT_EXPORT_METHOD(startRecordingWithOptions:(nonnull NSNumber *)reactTag
+                                  outputDir:(NSString *)outputDir
+                                    options:(NSDictionary *)options
+                                    resolve:(RCTPromiseResolveBlock)resolve
+                                     reject:(RCTPromiseRejectBlock)reject) {
+    [self rv_startRecording:reactTag outputDir:outputDir depth:[options[@"depth"] boolValue] resolve:resolve];
+}
+
+- (void)rv_startRecording:(NSNumber *)reactTag
+                outputDir:(NSString *)outputDir
+                    depth:(BOOL)depth
+                  resolve:(RCTPromiseResolveBlock)resolve {
     [self rv_withViewForTag:reactTag block:^(RCTViewRegistry *viewRegistry) {
         @try {
             VRTView *view = (VRTView *)RCTPaperViewOrCurrentView([viewRegistry viewForReactTag:reactTag]);
@@ -484,6 +509,7 @@ RCT_EXPORT_METHOD(startRecording:(nonnull NSNumber *)reactTag
             }
 
             [component startRecording:outputDir
+                                depth:depth
                      completionHandler:^(BOOL success, NSString *error) {
                 NSMutableDictionary *result = [NSMutableDictionary new];
                 [result setObject:@(success) forKey:@"success"];
@@ -502,15 +528,33 @@ RCT_EXPORT_METHOD(startRecording:(nonnull NSNumber *)reactTag
     }];
 }
 
+// Resolves once the files are complete; see VRTARSceneNavigator's stopRecording: for the keys.
 RCT_EXPORT_METHOD(stopRecording:(nonnull NSNumber *)reactTag
                          resolve:(RCTPromiseResolveBlock)resolve
                           reject:(RCTPromiseRejectBlock)reject) {
     [self rv_withViewForTag:reactTag block:^(RCTViewRegistry *viewRegistry) {
         VRTView *view = (VRTView *)RCTPaperViewOrCurrentView([viewRegistry viewForReactTag:reactTag]);
-        if ([view isKindOfClass:[VRTARSceneNavigator class]]) {
-            [(VRTARSceneNavigator *)view stopRecording];
+        if (![view isKindOfClass:[VRTARSceneNavigator class]]) {
+            resolve(@{ @"success": @NO, @"error": @"Invalid view type", @"durationSec": @0,
+                       @"frames": @0, @"depthFrames": @0, @"gpsFixes": @0 });
+            return;
         }
-        resolve(nil);
+        [(VRTARSceneNavigator *)view stopRecording:^(NSDictionary *result) {
+            resolve(result);
+        }];
+    }];
+}
+
+RCT_EXPORT_METHOD(isRecordingSupported:(nonnull NSNumber *)reactTag
+                               options:(NSDictionary *)options
+                               resolve:(RCTPromiseResolveBlock)resolve
+                                reject:(RCTPromiseRejectBlock)reject) {
+    BOOL depth = [options[@"depth"] boolValue];
+    [self rv_withViewForTag:reactTag block:^(RCTViewRegistry *viewRegistry) {
+        VRTView *view = (VRTView *)RCTPaperViewOrCurrentView([viewRegistry viewForReactTag:reactTag]);
+        BOOL supported = [view isKindOfClass:[VRTARSceneNavigator class]] &&
+                         [(VRTARSceneNavigator *)view isRecordingSupported:depth];
+        resolve(@(supported));
     }];
 }
 
@@ -637,7 +681,7 @@ RCT_EXPORT_METHOD(isGeospatialModeSupported:(nonnull NSNumber *)reactTag
             BOOL supported = [component isGeospatialModeSupported];
             resolve(@{@"supported": @(supported)});
         } @catch (NSException *exception) {
-            resolve(@{@"supported": @NO, @"error": exception.reason});
+            resolve(@{@"supported": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -657,7 +701,7 @@ RCT_EXPORT_METHOD(isLocationAccuracyReduced:(nonnull NSNumber *)reactTag
             BOOL reduced = [component isLocationAccuracyReduced];
             resolve(@{@"reduced": @(reduced)});
         } @catch (NSException *exception) {
-            resolve(@{@"reduced": @NO, @"error": exception.reason});
+            resolve(@{@"reduced": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -688,7 +732,7 @@ RCT_EXPORT_METHOD(getEarthTrackingState:(nonnull NSNumber *)reactTag
             NSString *state = [component getEarthTrackingState];
             resolve(@{@"state": state});
         } @catch (NSException *exception) {
-            resolve(@{@"state": @"Stopped", @"error": exception.reason});
+            resolve(@{@"state": @"Stopped", @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -723,7 +767,7 @@ RCT_EXPORT_METHOD(getCameraGeospatialPose:(nonnull NSNumber *)reactTag
                 resolve(result);
             }];
         } @catch (NSException *exception) {
-            resolve(@{@"success": @NO, @"error": exception.reason});
+            resolve(@{@"success": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -749,7 +793,7 @@ RCT_EXPORT_METHOD(checkVPSAvailability:(nonnull NSNumber *)reactTag
                 resolve(@{@"availability": availability});
             }];
         } @catch (NSException *exception) {
-            resolve(@{@"availability": @"Unknown", @"error": exception.reason});
+            resolve(@{@"availability": @"Unknown", @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -792,7 +836,7 @@ RCT_EXPORT_METHOD(createGeospatialAnchor:(nonnull NSNumber *)reactTag
                 resolve(result);
             }];
         } @catch (NSException *exception) {
-            resolve(@{@"success": @NO, @"error": exception.reason});
+            resolve(@{@"success": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -835,7 +879,7 @@ RCT_EXPORT_METHOD(createTerrainAnchor:(nonnull NSNumber *)reactTag
                 resolve(result);
             }];
         } @catch (NSException *exception) {
-            resolve(@{@"success": @NO, @"error": exception.reason});
+            resolve(@{@"success": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -878,7 +922,7 @@ RCT_EXPORT_METHOD(createRooftopAnchor:(nonnull NSNumber *)reactTag
                 resolve(result);
             }];
         } @catch (NSException *exception) {
-            resolve(@{@"success": @NO, @"error": exception.reason});
+            resolve(@{@"success": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -965,7 +1009,7 @@ RCT_EXPORT_METHOD(rvGetGeospatialAnchor:(nonnull NSNumber *)reactTag
                 resolve(result);
             }];
         } @catch (NSException *exception) {
-            resolve(@{@"success": @NO, @"error": exception.reason});
+            resolve(@{@"success": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -997,7 +1041,7 @@ RCT_EXPORT_METHOD(rvFindNearbyGeospatialAnchors:(nonnull NSNumber *)reactTag
                 resolve(result);
             }];
         } @catch (NSException *exception) {
-            resolve(@{@"success": @NO, @"anchors": @[], @"error": exception.reason});
+            resolve(@{@"success": @NO, @"anchors": @[], @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -1031,7 +1075,7 @@ RCT_EXPORT_METHOD(rvUpdateGeospatialAnchor:(nonnull NSNumber *)reactTag
                 resolve(result);
             }];
         } @catch (NSException *exception) {
-            resolve(@{@"success": @NO, @"error": exception.reason});
+            resolve(@{@"success": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -1059,7 +1103,7 @@ RCT_EXPORT_METHOD(rvUploadAsset:(nonnull NSNumber *)reactTag
                 if (error)       [result setObject:error       forKey:@"error"];
                 resolve(result);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1082,7 +1126,7 @@ RCT_EXPORT_METHOD(rvSnapshotWorldMeshToFile:(nonnull NSNumber *)reactTag
                 resolve(@{@"success": @NO,
                           @"error": reason ?: @"No world mesh available to snapshot"});
             }
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1104,7 +1148,7 @@ RCT_EXPORT_METHOD(rvLoadWorldMeshFromFile:(nonnull NSNumber *)reactTag
             } else {
                 resolve(@{@"success": @NO, @"error": @"Failed to load world mesh (no scene, no world mesh enabled, or malformed file)"});
             }
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1128,7 +1172,7 @@ RCT_EXPORT_METHOD(rvDeleteGeospatialAnchor:(nonnull NSNumber *)reactTag
                 resolve(result);
             }];
         } @catch (NSException *exception) {
-            resolve(@{@"success": @NO, @"error": exception.reason});
+            resolve(@{@"success": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -1148,11 +1192,11 @@ RCT_EXPORT_METHOD(rvListGeospatialAnchors:(nonnull NSNumber *)reactTag
                 completionHandler:^(BOOL success, NSArray *anchors, NSString *error) {
                 NSMutableDictionary *r = [NSMutableDictionary new];
                 [r setObject:@(success) forKey:@"success"];
-                [r setObject:success ? anchors : @[] forKey:@"anchors"];
+                [r setObject:(success && anchors) ? anchors : @[] forKey:@"anchors"];
                 if (error) [r setObject:error forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1188,7 +1232,7 @@ RCT_EXPORT_METHOD(rvFinishScan:(nonnull NSNumber *)reactTag
                 if (error)                 [r setObject:error                forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1229,6 +1273,8 @@ RCT_EXPORT_METHOD(rvGetWorldMeshStats:(nonnull NSNumber *)reactTag
     }];
 }
 
+static NSString *RVJsonString(NSDictionary *object);
+
 RCT_EXPORT_METHOD(rvGetScanStatus:(nonnull NSNumber *)reactTag
                           resolve:(RCTPromiseResolveBlock)resolve
                            reject:(RCTPromiseRejectBlock)reject) {
@@ -1240,7 +1286,7 @@ RCT_EXPORT_METHOD(rvGetScanStatus:(nonnull NSNumber *)reactTag
             }
             resolve([(VRTARSceneNavigator *)view rvGetScanStatusJson]);
         } @catch (NSException *ex) {
-            resolve([NSString stringWithFormat:@"{\"available\":false,\"error\":\"%@\"}", ex.reason]);
+            resolve(RVJsonString(@{@"available": @NO, @"error": ex.reason ?: ex.name}));
         }
     }];
 }
@@ -1518,9 +1564,35 @@ RCT_EXPORT_METHOD(rvGetVPSLocalization:(nonnull NSNumber *)reactTag
 
 #pragma mark - VPS scan upload
 
-// The two files of a ViroReact AR recording, in the order they go in the zip.
-static NSArray<NSString *> *RVScanRecordingFiles(void) {
-    return @[@"session.jsonl", @"video.mp4"];
+// The files of a ViroReact AR recording, in the order they go in the zip: the
+// two every recording has, then the PNGs depth/ holds, in name order. A missing
+// depth/ is a recording made without depth; one that cannot be read sets `error`
+// and returns nil. The depth PNGs are already compressed, so they go in stored
+// like everything else here.
+static NSArray<NSString *> *RVScanRecordingFiles(NSString *dir, NSString **error) {
+    NSMutableArray<NSString *> *names = [@[@"session.jsonl", @"video.mp4"] mutableCopy];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *depthDir = [dir stringByAppendingPathComponent:@"depth"];
+    BOOL depthIsDir = NO;
+    if (![fm fileExistsAtPath:depthDir isDirectory:&depthIsDir]) return names;
+    NSError *readError = nil;
+    NSArray<NSString *> *depthNames = depthIsDir ? [fm contentsOfDirectoryAtPath:depthDir error:&readError] : nil;
+    if (!depthNames) {
+        if (error) {
+            *error = [NSString stringWithFormat:@"Could not read %@: %@", depthDir,
+                      readError.localizedDescription ?: @"not a directory"];
+        }
+        return nil;
+    }
+    for (NSString *depthName in [depthNames sortedArrayUsingSelector:@selector(compare:)]) {
+        if (![depthName.pathExtension isEqualToString:@"png"]) continue;
+        NSString *name = [@"depth" stringByAppendingPathComponent:depthName];
+        BOOL isDir = NO;
+        if ([fm fileExistsAtPath:[dir stringByAppendingPathComponent:name] isDirectory:&isDir] && !isDir) {
+            [names addObject:name];
+        }
+    }
+    return names;
 }
 
 static void RVPutLE16(uint8_t *p, uint32_t v) {
@@ -1544,6 +1616,10 @@ static void RVPutLE32(uint8_t *p, uint32_t v) {
 // Returns nil on success, or why it failed; a partial zip is removed.
 static NSString *RVWriteStoredZip(NSString *zipPath, NSString *dir, NSArray<NSString *> *names) {
     NSFileManager *fm = [NSFileManager defaultManager];
+    // The end record counts entries in 16 bits and there is no zip64.
+    if (names.count > 0xFFFF) {
+        return @"The recording has too many files to upload (depth frames are two files each, so about 54 minutes of depth at most)";
+    }
     std::vector<uint64_t> sizes;
     uint64_t total = 22;
     for (NSString *name in names) {
@@ -1684,7 +1760,8 @@ static NSString *RVWriteStoredZip(NSString *zipPath, NSString *dir, NSArray<NSSt
     return failure;
 }
 
-// Zips a ViroReact AR recording (session.jsonl + video.mp4 in outputDir) into
+// Zips a ViroReact AR recording (session.jsonl + video.mp4, and depth/ if it has
+// one, in outputDir) into
 // the uploads directory, where it survives the app being suspended or
 // relaunched until rvTransferScanRecording sends it. Resolves a JSON string:
 // {success: true, path, bytes} or {success: false, stage: "zip", error}.
@@ -1704,7 +1781,9 @@ RCT_EXPORT_METHOD(rvPrepareScanRecording:(NSString *)outputDir
             resolve(RVJsonString(@{@"success": @NO, @"stage": @"zip", @"error": dirError ?: @""}));
             return;
         }
-        NSString *zipError = RVWriteStoredZip(zipPath, outputDir, RVScanRecordingFiles());
+        NSString *zipError = nil;
+        NSArray<NSString *> *files = RVScanRecordingFiles(outputDir, &zipError);
+        if (files) zipError = RVWriteStoredZip(zipPath, outputDir, files);
         if (zipError) {
             resolve(RVJsonString(@{@"success": @NO, @"stage": @"zip", @"error": zipError}));
             return;
@@ -1722,11 +1801,20 @@ RCT_EXPORT_METHOD(rvPrepareScanRecording:(NSString *)outputDir
 // PUTs a prepared zip to Storage on a background NSURLSession, then POSTs
 // complete_url; see VRTVPSUploadSession. Resolves, never rejects, a JSON
 // string: {success, stage: "upload"|"complete", scan_id, status?, body?,
-// error?, code?}.
+// error?, code?}. With "progress": true in the request, emits the device
+// event ViroVPSUploadProgress {scan_id, sent, total} while the zip is sent.
 RCT_EXPORT_METHOD(rvTransferScanRecording:(NSString *)requestJson
                                   resolve:(RCTPromiseResolveBlock)resolve
                                    reject:(RCTPromiseRejectBlock)reject) {
-    [[VRTVPSUploadSession shared] transfer:requestJson ?: @"" completion:^(NSString *resultJson) {
+    __weak __typeof(self) weakSelf = self;
+    [[VRTVPSUploadSession shared] transfer:requestJson ?: @""
+                                  progress:^(NSString *scanId, int64_t sent, int64_t total) {
+        [weakSelf.callableJSModules invokeModule:@"RCTDeviceEventEmitter"
+                                          method:@"emit"
+                                        withArgs:@[@"ViroVPSUploadProgress",
+                                                   @{@"scan_id": scanId, @"sent": @(sent), @"total": @(total)}]];
+    }
+                                completion:^(NSString *resultJson) {
         resolve(resultJson);
     }];
 }
@@ -1759,7 +1847,7 @@ RCT_EXPORT_METHOD(rvGetCloudAnchor:(nonnull NSNumber *)reactTag
                 if (error)      [r setObject:error      forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1778,11 +1866,11 @@ RCT_EXPORT_METHOD(rvListCloudAnchors:(nonnull NSNumber *)reactTag
                 completionHandler:^(BOOL success, NSArray *anchors, NSString *error) {
                 NSMutableDictionary *r = [NSMutableDictionary new];
                 [r setObject:@(success) forKey:@"success"];
-                [r setObject:success ? anchors : @[] forKey:@"anchors"];
+                [r setObject:(success && anchors) ? anchors : @[] forKey:@"anchors"];
                 if (error) [r setObject:error forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1807,7 +1895,7 @@ RCT_EXPORT_METHOD(rvUpdateCloudAnchor:(nonnull NSNumber *)reactTag
                 if (error)      [r setObject:error      forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1828,7 +1916,7 @@ RCT_EXPORT_METHOD(rvDeleteCloudAnchor:(nonnull NSNumber *)reactTag
                 if (error) [r setObject:error forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1850,11 +1938,11 @@ RCT_EXPORT_METHOD(rvFindNearbyCloudAnchors:(nonnull NSNumber *)reactTag
                 completionHandler:^(BOOL success, NSArray *anchors, NSString *error) {
                 NSMutableDictionary *r = [NSMutableDictionary new];
                 [r setObject:@(success) forKey:@"success"];
-                [r setObject:success ? anchors : @[] forKey:@"anchors"];
+                [r setObject:(success && anchors) ? anchors : @[] forKey:@"anchors"];
                 if (error) [r setObject:error forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1874,7 +1962,7 @@ RCT_EXPORT_METHOD(rvGetProject:(nonnull NSNumber *)reactTag
                 if (error) [r setObject:error forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1896,7 +1984,7 @@ RCT_EXPORT_METHOD(rvGetScene:(nonnull NSNumber *)reactTag
                 if (error) [r setObject:error forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1918,7 +2006,7 @@ RCT_EXPORT_METHOD(rvGetSceneAssets:(nonnull NSNumber *)reactTag
                 if (error) [r setObject:error forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1945,7 +2033,7 @@ RCT_EXPORT_METHOD(rvAttachAssetToCloudAnchor:(nonnull NSNumber *)reactTag
                 if (error) [r setObject:error forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1967,7 +2055,7 @@ RCT_EXPORT_METHOD(rvRemoveAssetFromCloudAnchor:(nonnull NSNumber *)reactTag
                 if (error) [r setObject:error forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -1997,7 +2085,7 @@ RCT_EXPORT_METHOD(rvTrackCloudAnchorResolution:(nonnull NSNumber *)reactTag
                 if (error) [r setObject:error forKey:@"error"];
                 resolve(r);
             }];
-        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason}); }
+        } @catch (NSException *ex) { resolve(@{@"success": @NO, @"error": ex.reason ?: ex.name}); }
     }];
 }
 
@@ -2018,7 +2106,7 @@ RCT_EXPORT_METHOD(isSemanticModeSupported:(nonnull NSNumber *)reactTag
             BOOL supported = [component isSemanticModeSupported];
             resolve(@{@"supported": @(supported)});
         } @catch (NSException *exception) {
-            resolve(@{@"supported": @NO, @"error": exception.reason});
+            resolve(@{@"supported": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -2053,7 +2141,7 @@ RCT_EXPORT_METHOD(getSemanticLabelFractions:(nonnull NSNumber *)reactTag
             [result setObject:fractions forKey:@"fractions"];
             resolve(result);
         } @catch (NSException *exception) {
-            resolve(@{@"success": @NO, @"error": exception.reason});
+            resolve(@{@"success": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -2078,7 +2166,7 @@ RCT_EXPORT_METHOD(getSemanticLabelFraction:(nonnull NSNumber *)reactTag
             [result setObject:@(fraction) forKey:@"fraction"];
             resolve(result);
         } @catch (NSException *exception) {
-            resolve(@{@"success": @NO, @"fraction": @0.0, @"error": exception.reason});
+            resolve(@{@"success": @NO, @"fraction": @0.0, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -2111,7 +2199,7 @@ RCT_EXPORT_METHOD(isPreferMonocularDepth:(nonnull NSNumber *)reactTag
             BOOL preferred = [component isPreferMonocularDepth];
             resolve(@{@"preferred": @(preferred)});
         } @catch (NSException *exception) {
-            resolve(@{@"preferred": @NO, @"error": exception.reason});
+            resolve(@{@"preferred": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -2132,7 +2220,7 @@ RCT_EXPORT_METHOD(isDepthOcclusionSupported:(nonnull NSNumber *)reactTag
             // On iOS, depth occlusion is always supported (via monocular depth or LiDAR)
             resolve(@{@"supported": @YES});
         } @catch (NSException *exception) {
-            resolve(@{@"supported": @NO, @"error": exception.reason});
+            resolve(@{@"supported": @NO, @"error": exception.reason ?: exception.name});
         }
     }];
 }
@@ -2171,7 +2259,7 @@ RCT_EXPORT_METHOD(getGeospatialSetupStatus:(nonnull NSNumber *)reactTag
                 @"geospatialSupported": @NO,
                 @"locationServicesAvailable": @NO,
                 @"apiKeyConfigured": @YES,
-                @"error": exception.reason
+                @"error": exception.reason ?: exception.name
             });
         }
     }];

@@ -372,8 +372,8 @@ export type ViroARHitTestResult = {
 };
 
 /**
- * Reference to an AR node created from a hit test result.
- * Used to track anchored nodes and access their properties.
+ * What `ViroARScene.createAnchoredNode` returns for the anchor it made. Nothing
+ * can be attached to it, and the transform is the one at creation.
  */
 export type ViroARNodeReference = {
   /** Unique identifier for the node */
@@ -385,7 +385,7 @@ export type ViroARNodeReference = {
   /** ID of the associated AR anchor */
   anchorId?: string;
 
-  /** Current transform of the anchored node */
+  /** Transform of the anchor when it was created */
   transform?: {
     position: Viro3DPoint;
     rotation: ViroRotation;
@@ -412,7 +412,8 @@ export type ViroTrackingState =
 export type ViroTrackingReason =
   | ViroARTrackingReasonConstants.TRACKING_REASON_NONE
   | ViroARTrackingReasonConstants.TRACKING_REASON_EXCESSIVE_MOTION
-  | ViroARTrackingReasonConstants.TRACKING_REASON_INSUFFICIENT_FEATURES;
+  | ViroARTrackingReasonConstants.TRACKING_REASON_INSUFFICIENT_FEATURES
+  | ViroARTrackingReasonConstants.TRACKING_REASON_INSUFFICIENT_LIGHT;
 
 export type ViroAmbientLightUpdateEvent = {
   ambientLightInfo: ViroAmbientLightInfo;
@@ -819,6 +820,43 @@ export type ViroRecordingStatus =
   | "Recording"
   | "IOError"
   | "Unsupported";
+
+/**
+ * Options of `ViroARSceneNavigator.startRecording()`.
+ */
+export type ViroRecordingOptions = {
+  /**
+   * Also record the device's depth (`depth/` PNGs and `depth` lines in session.jsonl). Needs
+   * the navigator's `depthCaptureEnabled` prop and a device that measures depth; without
+   * either, the recording is made without depth. A recording with more than about 54 minutes of
+   * depth cannot be uploaded: it needs two files per frame and the upload zip holds at most
+   * 65535 entries.
+   *
+   * @default false
+   */
+  depth?: boolean;
+};
+
+/**
+ * What `ViroARSceneNavigator.stopRecording()` resolves to, once video.mp4, session.jsonl and
+ * any depth files are complete.
+ */
+export type ViroRecordingResult = {
+  /** True when every file was written and closed and at least one frame was recorded. */
+  success: boolean;
+  /** Why the recording failed. Set whenever `success` is false. */
+  error?: string;
+  /** Seconds from the first to the last recorded frame. */
+  durationSec: number;
+  /** Camera frames recorded, one `pose` line each in session.jsonl. */
+  frames: number;
+  /** Depth frames written under `depth/`; 0 for a recording without depth. */
+  depthFrames: number;
+  /** `pose` lines carrying a GPS fix. */
+  gpsFixes: number;
+  /** Size in bytes of every file the recording wrote, when known. */
+  bytes?: number;
+};
 
 /**
  * VPS (Visual Positioning System) availability at a location.

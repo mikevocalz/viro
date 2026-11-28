@@ -55,6 +55,10 @@ jest.mock("@reactvision/viro-web-renderer", () => {
   const actual = jest.requireActual("@reactvision/viro-web-renderer");
   return {
     ...actual,
+    // Jest maps the renderer to sceneApi.js, which does not carry
+    // TrackingReason (arSession.js does not parse under jest). The AR
+    // navigator reads it on first render.
+    TrackingReason: { None: 0, NoGravity: 1 },
     ViroWebRenderer: {
       create: jest.fn(async ({ canvas }: { canvas: HTMLCanvasElement }) => {
         const r = mockMakeRenderer(canvas);

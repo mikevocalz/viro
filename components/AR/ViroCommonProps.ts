@@ -23,7 +23,8 @@ import { NativeSyntheticEvent, ViewProps } from "react-native";
 import type { ViroSpecsActionTrigger } from "../Specs/core/actions";
 import type { ViroSpecsScroll } from "../Specs/core/manifest";
 
-// RN 0.88 types ViewProps.onClick as a pointer-event handler; Viro's onClick takes (position, source).
+// React Native 0.88 gives ViewProps its own onClick, a pointer event handler. Viro's onClick takes
+// (position, source), and intersecting the two would require a handler to satisfy both.
 export type ViroCommonProps = Omit<ViewProps, "onClick"> & {
   target?: string;
 

@@ -20,6 +20,7 @@ import {
 } from "@reactvision/viro-web-renderer";
 
 import { uninstallExtendedWebInput } from "./viroExtendedInput";
+import { uninstallWebScroll } from "./viroWebScroll";
 import { resetMaterialCache } from "./viroMaterialRegistry";
 
 export type ViroWebRendererHostOptions = Omit<ViroWebRendererOptions, "canvas">;
@@ -42,6 +43,7 @@ const hosts = new WeakMap<HTMLCanvasElement, Host>();
  */
 export function teardownViroWebRenderer(renderer: ViroWebRenderer): void {
   uninstallExtendedWebInput(renderer);
+  uninstallWebScroll(renderer);
   renderer.dispose();
   const module = renderer.wasmModule as unknown as { pauseMainLoop?: () => void };
   module.pauseMainLoop?.();
