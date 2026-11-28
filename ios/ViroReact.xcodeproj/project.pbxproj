@@ -13,6 +13,8 @@
 		E1A0D0082F8A100000A1B2C3 /* VRTVPSAnchorManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = E1A0D0072F8A100000A1B2C3 /* VRTVPSAnchorManager.mm */; };
 		0BE6354440D5435F9D252A94 /* VRTStreamingAudioModule.mm in Sources */ = {isa = PBXBuildFile; fileRef = C702A11D127A4B21B0BD482E /* VRTStreamingAudioModule.mm */; };
 		0C8C71D533673543F07C639A /* VRTUsageModule.mm in Sources */ = {isa = PBXBuildFile; fileRef = 9159538300B0C9F17534B257 /* VRTUsageModule.mm */; };
+		C5A0CA13C5A0CA13C5A0CA13 /* VRTCanvasSourceTexture.mm in Sources */ = {isa = PBXBuildFile; fileRef = C5A0CA12C5A0CA12C5A0CA12 /* VRTCanvasSourceTexture.mm */; };
+		C5A0CA14C5A0CA14C5A0CA14 /* VRTCanvasSourceTexture.h in Copy Headers to ios/dist/include */ = {isa = PBXBuildFile; fileRef = C5A0CA11C5A0CA11C5A0CA11 /* VRTCanvasSourceTexture.h */; };
 		0CC0B5D4555D4AD9BB9C6A84 /* VRTCameraTexture.mm in Sources */ = {isa = PBXBuildFile; fileRef = A0549ED8CB564EB0A6BFC513 /* VRTCameraTexture.mm */; };
 		133FE28B206EE35300FB6F34 /* VRTVRSceneNavigatorManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = 133FE28A206EE35300FB6F34 /* VRTVRSceneNavigatorManager.mm */; };
 		133FE28E206EE4FD00FB6F34 /* VRTVRSceneNavigator.mm in Sources */ = {isa = PBXBuildFile; fileRef = 133FE28D206EE4FD00FB6F34 /* VRTVRSceneNavigator.mm */; };
@@ -803,6 +805,7 @@
 				E1F9E5B22FA39E0300DBE1E8 /* VRTStudioModule.h in Copy Headers to ios/dist/include */,
 				E1C0100D2FB100A000DBE1E8 /* VRTColocationModule.h in Copy Headers to ios/dist/include */,
 				6A40535A6B570492FC2F2D37 /* VRTUsageModule.h in Copy Headers to ios/dist/include */,
+				C5A0CA14C5A0CA14C5A0CA14 /* VRTCanvasSourceTexture.h in Copy Headers to ios/dist/include */,
 				7127551CAB844856B739EA0C /* VRTStreamingAudioModule.h in Copy Headers to ios/dist/include */,
 				8BD950372058C73100F8BB9E /* VRTMaterialChangedDelegate.h in Copy Headers to ios/dist/include */,
 				A5B4AF002050B4FC0006D970 /* VRTPolygonManager.h in Copy Headers to ios/dist/include */,
@@ -1146,6 +1149,8 @@
 		94C35AD22FC0DE1F0064C011 /* VRTVirtualButtonViewManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = VRTVirtualButtonViewManager.h; path = ViroReact/Views/VRTVirtualButtonViewManager.h; sourceTree = "<group>"; };
 		94C35AD32FC0DE1F0064C011 /* VRTVirtualButtonViewManager.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = VRTVirtualButtonViewManager.mm; path = ViroReact/Views/VRTVirtualButtonViewManager.mm; sourceTree = "<group>"; };
 		9159538300B0C9F17534B257 /* VRTUsageModule.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = VRTUsageModule.mm; path = ViroReact/Modules/VRTUsageModule.mm; sourceTree = "<group>"; };
+		C5A0CA11C5A0CA11C5A0CA11 /* VRTCanvasSourceTexture.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = VRTCanvasSourceTexture.h; path = ViroReact/Modules/VRTCanvasSourceTexture.h; sourceTree = "<group>"; };
+		C5A0CA12C5A0CA12C5A0CA12 /* VRTCanvasSourceTexture.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = VRTCanvasSourceTexture.mm; path = ViroReact/Modules/VRTCanvasSourceTexture.mm; sourceTree = "<group>"; };
 		A0549ED8CB564EB0A6BFC513 /* VRTCameraTexture.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = VRTCameraTexture.mm; path = ViroReact/Views/VRTCameraTexture.mm; sourceTree = "<group>"; };
 		A50A310C1ECE1E8800DEBE9B /* VRTNodeModule.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = VRTNodeModule.h; path = ViroReact/Modules/VRTNodeModule.h; sourceTree = "<group>"; };
 		A50A310D1ECE1E8800DEBE9B /* VRTNodeModule.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = VRTNodeModule.mm; path = ViroReact/Modules/VRTNodeModule.mm; sourceTree = "<group>"; };
@@ -1519,6 +1524,8 @@
 				E1C0100B2FB100A000DBE1E8 /* VRTColocationModule.mm */,
 				9CB8C783DB9DA603B27C5C29 /* VRTUsageModule.h */,
 				9159538300B0C9F17534B257 /* VRTUsageModule.mm */,
+				C5A0CA11C5A0CA11C5A0CA11 /* VRTCanvasSourceTexture.h */,
+				C5A0CA12C5A0CA12C5A0CA12 /* VRTCanvasSourceTexture.mm */,
 				08AC1A55DE3440AA88215308 /* VRTStreamingAudioModule.h */,
 				C702A11D127A4B21B0BD482E /* VRTStreamingAudioModule.mm */,
 			);
@@ -2341,6 +2348,7 @@
 				E1F9E5512FA39DEB00DBE1E8 /* VRTStudioModule.mm in Sources */,
 				E1C0100C2FB100A000DBE1E8 /* VRTColocationModule.mm in Sources */,
 				0C8C71D533673543F07C639A /* VRTUsageModule.mm in Sources */,
+				C5A0CA13C5A0CA13C5A0CA13 /* VRTCanvasSourceTexture.mm in Sources */,
 				0BE6354440D5435F9D252A94 /* VRTStreamingAudioModule.mm in Sources */,
 				8BE0D4F91DFA3D9B0032AB99 /* VRTAnimatedComponentShadowView.mm in Sources */,
 				8A82C1321F27D35C00736972 /* VRTARSceneNavigatorModule.mm in Sources */,

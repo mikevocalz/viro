@@ -9,9 +9,17 @@ import com.viromedia.bridge.canvas.CanvasSurfaces;
 import java.lang.reflect.Method;
 
 /**
- * Owns the renderer texture and publishes its producer Surface through {@link CanvasSurfaces}.
- * Apps that still ship nitro-canvas-in-Vision also get the Surface through its
- * CanvasSourceSurfaces class, found by reflection.
+ * Owns the renderer texture behind a {@code canvasSource} material. {@link CanvasSourceMode}
+ * picks how the texture gets its pixels:
+ *
+ * <ul>
+ *   <li>Surface modes: the texture owns a Surface, published through {@link CanvasSurfaces}.
+ *       Apps that still ship nitro-canvas-in-Vision rive.4 or older also get it through that
+ *       package's CanvasSourceSurfaces class, found by reflection.</li>
+ *   <li>Lookup mode (rive.5 and later): the producer owns the AHardwareBuffer and the
+ *       renderer resolves it from the surface id through {@code nitro_canvas_lookup_v2}.
+ *       There is no Surface to offer, so the offer and publish code below never runs.</li>
+ * </ul>
  *
  * <p>Locking: the monitor guards only this object's fields. Registry and Nitro calls run
  * listener callbacks, so they are made after the monitor is released; otherwise a slow
@@ -23,8 +31,7 @@ import java.lang.reflect.Method;
  * therefore never run at the same time, so publishes cannot reach the registry out of order.
  */
 final class CanvasSourceBridge {
-    private static final String PRODUCER =
-            "com.margelo.nitro.nitrocanvasinVision.CanvasSourceSurfaces";
+    private final CanvasSourceMode mode;
     private final int id;
     private final int width;
     private final int height;
@@ -49,6 +56,11 @@ final class CanvasSourceBridge {
      *                  tells the renderer that the producer writes premultiplied alpha.
      */
     CanvasSourceBridge(ReadableMap source, String blendMode) {
+        this(source, blendMode, CanvasSourceMode.select(CanvasSourceMode.CLASS_FOR_NAME));
+    }
+
+    CanvasSourceBridge(ReadableMap source, String blendMode, CanvasSourceMode mode) {
+        this.mode = mode;
         id = positiveInt(source, "canvasSource");
         width = positiveInt(source, "width");
         height = positiveInt(source, "height");
@@ -57,10 +69,13 @@ final class CanvasSourceBridge {
         Method provideMethod = null;
         Method revokeMethod = null;
         Class<?> producer = null;
-        try {
-            producer = Class.forName(PRODUCER);
-        } catch (ClassNotFoundException absent) {
-            // Native producers subscribe to CanvasSurfaces; Nitro is optional.
+        if (mode == CanvasSourceMode.LEGACY_NITRO_SURFACE) {
+            try {
+                producer = Class.forName(CanvasSourceMode.LEGACY_PRODUCER);
+            } catch (ClassNotFoundException error) {
+                throw new IllegalStateException("canvasSource mode " + mode + " needs "
+                        + CanvasSourceMode.LEGACY_PRODUCER, error);
+            }
         }
         if (producer != null) {
             try {
@@ -102,16 +117,27 @@ final class CanvasSourceBridge {
         synchronized (this) {
             if (disposed) throw new IllegalStateException("canvasSource is disposed");
             if (texture != null) return texture;
-            texture = new ExternalSurfaceTexture(context, width, height, this::offer);
+            texture = mode.ownsSurface()
+                    ? new ExternalSurfaceTexture(context, width, height, this::offer)
+                    : forNitroSurface(context, id, width, height);
             texture.setPremultipliedAlpha(style.premultipliedAlpha);
             if (style.roundsCorners()) {
                 texture.setCornerRadius(style.cornerRadiusM, style.panelWidthM, style.panelHeightM);
             }
             created = texture;
         }
+        if (!mode.ownsSurface()) return created;
         Surface surface = created.getSurface();
         if (surface != null) offer(surface);
         return created;
+    }
+
+    // TODO(virocore-3.3.0): signature. The only call to the renderer's lookup-by-surface-id
+    // API, which the virocore 3.3.0 sync is adding. The signature here is assumed; when the
+    // rebuilt renderer lands, match it in this method and nowhere else.
+    private static ExternalSurfaceTexture forNitroSurface(ViroContext context, int surfaceId,
+                                                          int width, int height) {
+        return ExternalSurfaceTexture.forNitroSurface(context, surfaceId, width, height);
     }
 
     private void offer(Surface surface) {

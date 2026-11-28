@@ -29,6 +29,7 @@
 #import "VRTMaterialManager.h"
 #import "VRTImage.h"
 #import "VRTUIImageWrapper.h"
+#import "VRTCanvasSourceTexture.h"
 #import <React/RCTUtils.h>
 #import <React/RCTImageSource.h>
 #import <ViroKit/VROShaderModifier.h>
@@ -350,6 +351,24 @@ RCT_EXPORT_METHOD(updateShaderUniform:(NSString *)materialName
                 [self setTextureForMaterial:vroMaterial texture:texture name:materialPropertyName];
                 continue;
             } 
+
+            if ([VRTCanvasSourceTexture isCanvasSource:material[key]]) {
+                // Same rule as Android's MaterialManager.
+                if (![materialPropertyName isEqualToString:@"diffuseTexture"]) {
+                    RCTLogError(@"[Viro] canvasSource supports diffuseTexture only, not %@", materialPropertyName);
+                    continue;
+                }
+                NSString *error = nil;
+                std::shared_ptr<VROTexture> texture =
+                    [VRTCanvasSourceTexture textureForCanvasSource:material[key] error:&error];
+                if (!texture) {
+                    RCTLogError(@"[Viro] %@", error);
+                    continue;
+                }
+                [self loadProperties:material forTexture:texture];
+                [self setTextureForMaterial:vroMaterial texture:texture name:materialPropertyName];
+                continue;
+            }
             
             NSString *path = [self parseImagePath:material[key]];
             if (path != nil) {

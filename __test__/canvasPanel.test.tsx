@@ -21,6 +21,8 @@ type FakeSurface = {
 const createdSurfaces: FakeSurface[] = [];
 const createdMaterials: Record<string, unknown>[] = [];
 const deletedMaterials: string[][] = [];
+// nitro-canvas-in-Vision rive.5 returns only the surface id from canvasSource().
+let mockRive5CanvasSource = false;
 
 jest.mock("react-native", () => ({
   AppState: {
@@ -55,11 +57,10 @@ jest.mock("../components/CanvasPanel/nitroCanvas", () => ({
       createdSurfaces.push(surface);
       return surface;
     },
-    canvasSource: (surface: FakeSurface) => ({
-      canvasSource: surface.id,
-      width: surface.width,
-      height: surface.height,
-    }),
+    canvasSource: (surface: FakeSurface) =>
+      mockRive5CanvasSource
+        ? { canvasSource: surface.id }
+        : { canvasSource: surface.id, width: surface.width, height: surface.height },
     createRiveCanvasRuntime: jest.fn(async () => runtimeQueue.shift() ?? {}),
     RiveProducer: class {
       runtime: unknown = null;
@@ -305,6 +306,44 @@ describe("useCanvasPanel lifecycle", () => {
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError.mock.calls[0]![0].message).toContain("missing riv bytes");
     expect(createdSurfaces[0]!.dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useCanvasPanel with rive.5 canvasSource values", () => {
+  afterEach(() => {
+    mockRive5CanvasSource = false;
+  });
+
+  it("adds the surface size the native bridges need to an id-only canvasSource", async () => {
+    mockRive5CanvasSource = true;
+    const harness = mountHarness({
+      producerFactory: () => makeProducer(),
+      resolution: { width: 1024, height: 512 },
+    });
+    await harness.flush();
+    const [materials] = createdMaterials;
+    const materialName = Object.keys(materials!)[0]!;
+    expect((materials![materialName] as { diffuseTexture: object }).diffuseTexture)
+      .toEqual({ canvasSource: 1, width: 1024, height: 512 });
+    harness.unmount();
+  });
+
+  it("keeps the corner keys alongside an id-only canvasSource", async () => {
+    mockRive5CanvasSource = true;
+    const harness = mountHarness({
+      producerFactory: () => makeProducer(),
+      resolution: { width: 800, height: 400 },
+      cornerRadius: 0.02,
+      panelSize: { width: 0.8, height: 0.4 },
+    });
+    await harness.flush();
+    const [materials] = createdMaterials;
+    const materialName = Object.keys(materials!)[0]!;
+    expect((materials![materialName] as { diffuseTexture: object }).diffuseTexture).toEqual({
+      canvasSource: 1, width: 800, height: 400,
+      cornerRadius: 0.02, panelWidth: 0.8, panelHeight: 0.4,
+    });
+    harness.unmount();
   });
 });
 
