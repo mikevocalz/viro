@@ -256,6 +256,12 @@ Pod::Spec.new do |s|
 
   # Fabric-specific build configuration
   s.pod_target_xcconfig = {
+    # The simulator slice is arm64 only, and CocoaPods picks an xcframework slice only when it has
+    # every arch the build asks for, so a Release simulator build (arm64 and x86_64) would find none.
+    # Xcode 27 runs only on Apple silicon. The app target needs the same exclusion; the Expo config
+    # plugin adds it (addSimulatorX86_64Exclusion), because CocoaPods drops a user_target_xcconfig
+    # key that two pods set to different values (TensorFlowLiteC excludes i386).
+    'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'x86_64',
     'SWIFT_VERSION' => '5.0',
     'DEFINES_MODULE' => 'YES',
     'CLANG_CXX_LANGUAGE_STANDARD' => 'c++17',

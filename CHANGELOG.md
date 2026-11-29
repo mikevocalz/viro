@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## v3.3.0-moyo.2 — iOS Simulator slices, AppCompat for Android release builds
+
+### Fixed
+
+- **Android release builds pass `verify<Variant>Resources` (`:react_viro`, `:viro_renderer`).** The bridge AAR's dialog styles extend `Widget.AppCompat.*` and `ThemeOverlay.AppCompat.*`, and the renderer AAR's `AppTheme` extends `Theme.AppCompat.Light.DarkActionBar`, but the two wrapper modules did not declare AppCompat. A release build links each library's resources against that library's own dependencies, so `assembleMobileRelease` (and the Quest and PICO release variants) stopped there unless those tasks were skipped with `-x`. Both wrappers now declare `androidx.appcompat:appcompat`, as `viro_bridge` and virocore's `viroreact` already did.
+- **iOS Simulator builds link Viro.** `ios/dist/ViroRenderer/ViroKit.xcframework` and `ios/dist/lib/ViroReact.xcframework` now carry an `ios-arm64-simulator` slice beside `ios-arm64`, so a plain `pod install` works for simulator builds and Viro scenes render there. The simulator slice is arm64 only: Xcode 27 runs only on Apple silicon and its simulator runtime has no x86_64. Because CocoaPods picks an xcframework slice only when it has every arch the build asks for, the podspecs set `EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64` on their pod targets, and the config plugin adds `x86_64` to the app target's list (`addSimulatorX86_64Exclusion`), so Release simulator builds link too. A podspec cannot set it on the app target: CocoaPods drops a `user_target_xcconfig` key that two pods set differently, and TensorFlowLiteC excludes `i386`. (x86_64 was also left out to keep the npm tarball under 100 MB.) `VIRO_IOS_PODS=skip` still leaves every Viro pod out for an app that wants no Viro native code.
+
+### Changed
+
+- **`ViroARSceneNavigator` warns when ARKit cannot track** (always the case in the iOS Simulator), naming `isARSupportedOnDevice()` as the check to use for a fallback.
+- `scripts/check-ios-bridge.sh` and `prepare_release.sh` fail when the simulator slice is missing.
+- ViroKit is rebuilt from virocore `8112fb1c` plus its simulator build pass; the bridge archive is rebuilt from these sources for both slices.
+
 ## v3.3.0-moyo.1 — canvasSource mode per value
 
 ### Fixed

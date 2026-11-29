@@ -52,15 +52,17 @@ For step-by-step setup instructions, including platform-specific permissions and
 
 ### iOS Simulator builds
 
-Viro's iOS binaries (`ios/dist/lib/ViroReact.xcframework` and `ios/dist/ViroRenderer/ViroKit.xcframework`) carry only the arm64 device slice and have no simulator slice. The Expo config plugin writes every Viro pod into the Podfile inside an `if ENV['VIRO_IOS_PODS'] != 'skip'` block, so a simulator build can leave them out:
+Viro's iOS binaries (`ios/dist/lib/ViroReact.xcframework` and `ios/dist/ViroRenderer/ViroKit.xcframework`) carry a device slice (`ios-arm64`) and an arm64 simulator slice (`ios-arm64-simulator`). A plain `pod install` works for both device and simulator builds, and Viro scenes render in the simulator. There is no x86_64 simulator slice; Xcode 27 runs only on Apple silicon, so nothing needs one. The pods exclude x86_64 from simulator builds of their own targets, and the Expo config plugin adds `x86_64` to the app target's `EXCLUDED_ARCHS[sdk=iphonesimulator*]` (keeping anything already listed there), because a Release simulator build otherwise asks for `arm64 x86_64` and the link fails. Without Expo, set that on the app target yourself.
+
+ARKit cannot track in the simulator: there is no camera and no motion data. `ViroARSceneNavigator` logs a warning there and shows no camera feed, and `isARSupportedOnDevice()` resolves `{ isARSupported: false }`, so use it to show a fallback. `Viro3DSceneNavigator` and `ViroVRSceneNavigator` do not use ARKit and render normally.
+
+The Expo config plugin writes every Viro pod into the Podfile inside an `if ENV['VIRO_IOS_PODS'] != 'skip'` block. To build an app without any Viro native code, opt out:
 
 ```bash
 cd ios
-VIRO_IOS_PODS=skip pod install   # before a simulator build
-pod install                      # before a device build, to bring the Viro pods back
+VIRO_IOS_PODS=skip pod install   # leave every Viro pod out
+pod install                      # bring them back
 ```
-
-With the pods skipped, the app has no Viro native modules. Viro's JS still imports, but scenes cannot render, so guard Viro screens behind a check such as `isARSupportedOnDevice()` (it resolves `{ isARSupported: false }` when the native module is missing).
 
 The block is regenerated on every `expo prebuild`; there is no need to edit the Podfile by hand. Earlier plugin versions also set `EXCLUDED_ARCHS[sdk=iphonesimulator*] = arm64` on the app target, which made Apple-silicon simulators reject the app. The plugin now removes that setting on the next prebuild.
 

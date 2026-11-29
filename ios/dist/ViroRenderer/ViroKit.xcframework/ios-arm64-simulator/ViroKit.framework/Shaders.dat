@@ -1,0 +1,5 @@
+dependencies: \
+  /Volumes/QNX/work/viro-fix/virocore/ViroRenderer/Shaders.metal \
+  /private/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.1.266.1.hqo0ZB/Metal.xctoolchain/usr/metal/32023/lib/clang/32023/include/metal/module.modulemap \
+  /Volumes/QNX/work/viro-fix/virocore/ViroRenderer/VROSharedStructures.h \
+  /Volumes/QNX/work/viro-fix/virocore/ViroRenderer/VRODefines.h

@@ -56,6 +56,8 @@ Pod::Spec.new do |s|
   # headers exactly as they did when ViroReact compiled them. ViroReact's
   # public headers are flattened into Headers/Public/ViroReact.
   s.pod_target_xcconfig = {
+    # The ViroReact and ViroKit simulator slices are arm64 only (see ViroReact.podspec).
+    'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'x86_64',
     'CLANG_CXX_LANGUAGE_STANDARD' => 'c++17',
     'HEADER_SEARCH_PATHS' => [
       '"$(PODS_TARGET_SRCROOT)/ViroReact"',

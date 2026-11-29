@@ -118,8 +118,7 @@ echo '========================================================================='
 
 # virocore's build replaces one slice of ViroKit.xcframework at a time, so a release can lose
 # the device or the simulator slice without any build failing here.
-# This fork ships the device slice only; simulator builds leave Viro out (VIRO_IOS_PODS=skip).
-for slice in ios-arm64; do
+for slice in ios-arm64 ios-arm64-simulator; do
     if [ ! -f "ios/dist/ViroRenderer/ViroKit.xcframework/$slice/ViroKit.framework/ViroKit" ]; then
         echo -e "Missing $slice slice in ios/dist/ViroRenderer/ViroKit.xcframework!" >&2
         exit 1
