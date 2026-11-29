@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## Unreleased — Quest hand joints reach JS
+
+### Fixed
+
+- **`ViroVRSceneNavigator` `onHandUpdate` fires on Quest and other OpenXR headsets.** The prop was declared and the Android view manager registered `onHandUpdateViro`, but nothing dispatched it, and the JS prop was spread onto the native view as `onHandUpdate`, a name native never registered. The renderer now reports both hands' `XR_EXT_hand_tracking` joints once per rendered frame (`ViroViewOpenXR.setHandJointsListener`, virocore), `VRTVRSceneNavigator` turns them into a `ViroHandUpdateEvent` and sends `onHandUpdateViro`, and the navigator maps that to `onHandUpdate` the way it maps `onExitViro`. Each hand is a `ViroHandJoints` map of 25 joints, `{ position: [x, y, z], radius }` in scene metres, or null unless the runtime tracks it and every joint has a valid position. Events arrive while at least one hand is tracked, plus one with both hands null when tracking is lost. The renderer does no joint work unless `onHandUpdate` is set, and it needs `handTrackingEnabled`. The prop never fires on iOS, Android phones, Cardboard or Apple Vision Pro; its JSDoc says so.
+
+### Changed
+
+- `HandUpdatePayload` builds the payload from `Arguments.createMap` / `createArray`. It has a JVM unit test (`./gradlew :viro_bridge:testDebugUnitTest`), and `__test__/handUpdateEvent.test.tsx` checks the event mapping; both read `__test__/fixtures/handUpdateEvent.json`.
+- The renderer AAR and its compile jar, and the bridge AAR, are rebuilt with these sources.
+
 ## v3.3.0-moyo.1 — canvasSource mode per value
 
 ### Fixed

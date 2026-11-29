@@ -27,6 +27,7 @@ import android.os.Looper;
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.ReactContext;
 import com.facebook.react.bridge.WritableArray;
+import com.facebook.react.bridge.WritableMap;
 import com.viro.core.ViroViewGVR;
 import com.viro.core.ViroViewOVR;
 import com.viro.core.ViroViewOpenXR;
@@ -35,6 +36,9 @@ import com.viro.core.ARScene;
 import com.viromedia.bridge.component.node.VRTARScene;
 import android.view.View;
 import com.viromedia.bridge.ReactViroPackage;
+import com.viromedia.bridge.utility.HandUpdatePayload;
+import com.viromedia.bridge.utility.ViroEventEmitter;
+import com.viromedia.bridge.utility.ViroEvents;
 import com.viromedia.bridge.utility.ViroLog;
 
 import java.lang.ref.WeakReference;
@@ -189,6 +193,42 @@ public class VRTVRSceneNavigator extends VRT3DSceneNavigator {
         }
     }
 
+    // Called on the render thread once per frame with tracked hands. The
+    // EventDispatcher is thread-safe, so the event goes out from here without
+    // a hop; the joints array is reused, and is read before returning.
+    private static class HandJointsListenerOpenXR implements ViroViewOpenXR.HandJointsListener {
+
+        private static final HandUpdatePayload.Factory NATIVE = new HandUpdatePayload.Factory() {
+            @Override
+            public WritableMap createMap() {
+                return Arguments.createMap();
+            }
+
+            @Override
+            public WritableArray createArray() {
+                return Arguments.createArray();
+            }
+        };
+
+        private final WeakReference<VRTVRSceneNavigator> mNavigator;
+
+        HandJointsListenerOpenXR(VRTVRSceneNavigator navigator) {
+            mNavigator = new WeakReference<VRTVRSceneNavigator>(navigator);
+        }
+
+        @Override
+        public void onHandJoints(float[] joints) {
+            VRTVRSceneNavigator navigator = mNavigator.get();
+            if (navigator == null) {
+                return;
+            }
+            WritableMap event = Arguments.createMap();
+            HandUpdatePayload.write(joints, event, NATIVE);
+            ViroEventEmitter.emit(navigator.mReactContext, navigator.getId(),
+                    ViroEvents.ON_HAND_UPDATE, event);
+        }
+    }
+
     /** JS: `onRoomMoved` in components/Utilities/VRModuleOpenXR.ts. */
     private static final String ROOM_MOVED_EVENT = "ViroRoomMoved";
 
@@ -289,6 +329,24 @@ public class VRTVRSceneNavigator extends VRT3DSceneNavigator {
             return;
         }
         arScene.rvJoinSharedFrame(groupId, callback);
+    }
+
+    /**
+     * Report hand joints to JS (`onHandUpdate`) only while JS listens, so a
+     * scene without the prop costs no per-frame joint work. No-op when the
+     * underlying view is not a {@link ViroViewOpenXR}, or when its renderer
+     * predates the hand joints listener.
+     */
+    public void setHasOnHandUpdateCallback(boolean hasCallback) {
+        if (!(mViroView instanceof ViroViewOpenXR)) {
+            return;
+        }
+        try {
+            ((ViroViewOpenXR) mViroView).setHandJointsListener(
+                    hasCallback ? new HandJointsListenerOpenXR(this) : null);
+        } catch (NoSuchMethodError | NoClassDefFoundError e) {
+            ViroLog.warn(TAG, "onHandUpdate needs a renderer with ViroViewOpenXR.setHandJointsListener: " + e);
+        }
     }
 
     public void setPassthroughEnabled(boolean enabled) {
