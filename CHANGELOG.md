@@ -9,7 +9,7 @@
 ### Changed
 
 - `HandUpdatePayload` builds the payload from `Arguments.createMap` / `createArray`. It has a JVM unit test (`./gradlew :viro_bridge:testDebugUnitTest`), and `__test__/handUpdateEvent.test.tsx` checks the event mapping; both read `__test__/fixtures/handUpdateEvent.json`.
-- The renderer AAR and its compile jar, and the bridge AAR, are rebuilt with these sources.
+- The Android renderer AAR and its compile jar (`viro_renderer/main-classes`, the AAR's `classes.jar`) come from mikevocalz/virocore `bf8bd219`, merged to virocore main as `c1ec37fe` (virocore#127); the bridge AAR is rebuilt from these sources. iOS and visionOS binaries are unchanged from 3.3.0-moyo.2.
 ## v3.3.0-moyo.2 — iOS Simulator slices, AppCompat for Android release builds
 
 ### Fixed
