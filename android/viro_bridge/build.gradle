@@ -95,6 +95,10 @@ dependencies {
 
     implementation 'androidx.appcompat:appcompat:1.0.0'
     testImplementation 'junit:junit:4.12'
+    // HandUpdatePayloadTest builds the onHandUpdate payload with JavaOnlyMap /
+    // JavaOnlyArray and reads the renderer's ViroViewOpenXR.HandJoints layout.
+    testImplementation("com.facebook.react:react-android:${reactNativeVersion}")
+    testImplementation files('../viro_renderer/main-classes/viro-renderer-main-classes.jar')
     // compileOnly: the bridge compiles against the renderer's ARCore types but never
     // ships ARCore itself. An app gets it from :arcore_client, which the Expo plugin
     // adds only when xRMode includes AR.

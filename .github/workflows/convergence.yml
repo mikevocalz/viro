@@ -77,3 +77,34 @@ jobs:
           path: |
             dist/
             package-lock.json
+
+  bridge-jvm:
+    # JVM unit tests of the Android bridge (payload builders such as
+    # HandUpdatePayload). No device, emulator or native library involved.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install public dependencies
+        run: npm ci
+
+      - name: Generate the autolinking config
+        run: |
+          mkdir -p android/.gradle
+          npx react-native config > android/.gradle/autolinking.json
+
+      - name: Bridge unit tests
+        working-directory: android
+        run: ./gradlew -PnodeExecutable="$(command -v node)" :viro_bridge:testDebugUnitTest --console=plain

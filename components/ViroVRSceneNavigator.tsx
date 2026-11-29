@@ -156,8 +156,15 @@ type Props = ViewProps & {
   handOcclusionInflateMm?: number;
 
   /**
-   * Per-frame skeletal hand joint data. Fires at display refresh rate (72/90 Hz).
-   * null for a hand means it is not currently tracked.
+   * Skeletal hand joints from OpenXR `XR_EXT_hand_tracking`, once per rendered
+   * frame (the headset's refresh rate, 72 to 120 Hz) while at least one hand is
+   * tracked, and once more with both hands null when tracking is lost. Positions
+   * are scene (world) coordinates in metres. A hand is null unless the runtime
+   * tracks it and every joint has a valid position. Needs `handTrackingEnabled`.
+   *
+   * Meta Quest and other OpenXR headsets (PICO, Android XR) only. It never fires
+   * on iOS, Android phones or Cardboard, which have no hand tracking here, nor on
+   * Apple Vision Pro, where this navigator does not render.
    */
   onHandUpdate?: (event: NativeSyntheticEvent<ViroHandUpdateEvent>) => void;
 };
@@ -190,6 +197,11 @@ export class ViroVRSceneNavigator extends React.Component<Props, State> {
    */
   _onExitViro = (_event: NativeSyntheticEvent<ViroExitViroEvent>) => {
     this.props.onExitViro && this.props.onExitViro();
+  };
+
+  /** Native sends `onHandUpdateViro`; see ViroEvents.ON_HAND_UPDATE. */
+  _onHandUpdate = (event: NativeSyntheticEvent<ViroHandUpdateEvent>) => {
+    this.props.onHandUpdate && this.props.onHandUpdate(event);
   };
 
   constructor(props: Props) {
@@ -695,6 +707,8 @@ export class ViroVRSceneNavigator extends React.Component<Props, State> {
           style={styles.container}
           hasOnExitViroCallback={this.props.onExitViro != undefined}
           onExitViro={this._onExitViro}
+          hasOnHandUpdateCallback={this.props.onHandUpdate != undefined}
+          onHandUpdateViro={this._onHandUpdate}
         >
           {items}
         </VRTVRSceneNavigator>
@@ -736,6 +750,8 @@ var VRTVRSceneNavigator = requireNativeComponent<any>(
       currentSceneIndex: true,
       onExitViro: true,
       hasOnExitViroCallback: true,
+      onHandUpdateViro: true,
+      hasOnHandUpdateCallback: true,
     },
   }
 );
