@@ -146,6 +146,17 @@ static NSString * const kRVWatermarkURL =
     // if we haven't created the VROView, then create it now that
     // all the props have been set.
     if (!_vroView) {
+        // The iOS Simulator links ARKit but cannot run world tracking: there is no camera and no
+        // motion data, so ARKit fails the session with an unsupported-configuration error. Say so
+        // once, in words, instead of leaving the app with a blank AR view and no explanation.
+        if (![VROViewAR isARSupported]) {
+            RCTLogWarn(@"[ViroAR] ARKit world tracking is not available on this device%@. "
+                       @"ViroARSceneNavigator gets no camera feed or tracking here. Check "
+                       @"isARSupportedOnDevice() and show a fallback; ViroVRSceneNavigator and "
+                       @"Viro3DSceneNavigator do not need ARKit and render normally.",
+                       TARGET_OS_SIMULATOR ? @" (the iOS Simulator has no camera or motion tracking)" : @"");
+        }
+
         VROWorldAlignment worldAlignment = VROWorldAlignment::Gravity;
         if (_worldAlignment) {
             if ([_worldAlignment caseInsensitiveCompare:@"Gravity"] == NSOrderedSame) {

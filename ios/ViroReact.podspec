@@ -223,7 +223,15 @@ Pod::Spec.new do |s|
     # or they are stripped. CocoaPods adds -ObjC for a vendored .a or static framework, but not
     # for a static-library xcframework, so an app with use_frameworks! :linkage => :dynamic and
     # no other static pod would link none of them.
-    s.ios.user_target_xcconfig = { 'OTHER_LDFLAGS' => '$(inherited) -ObjC' }
+    #
+    # The simulator slice is arm64 only. CocoaPods picks an xcframework slice only when it has every
+    # arch the build asks for, so a Release simulator build (arm64 and x86_64) would find none and
+    # the app would not link. Xcode 27 runs only on Apple silicon and its simulator runtime has no
+    # x86_64, so simulator builds leave it out. ViroKit.podspec sets the same exclusion.
+    s.ios.user_target_xcconfig = {
+      'OTHER_LDFLAGS' => '$(inherited) -ObjC',
+      'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'x86_64'
+    }
   end
 
   # React Native dependencies
@@ -256,6 +264,8 @@ Pod::Spec.new do |s|
 
   # Fabric-specific build configuration
   s.pod_target_xcconfig = {
+    # iOS Simulator slice is arm64 only; see the user_target_xcconfig note above.
+    'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'x86_64',
     'SWIFT_VERSION' => '5.0',
     'DEFINES_MODULE' => 'YES',
     'CLANG_CXX_LANGUAGE_STANDARD' => 'c++17',

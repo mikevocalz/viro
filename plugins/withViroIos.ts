@@ -111,14 +111,14 @@ function insertAfterLine(contents: string, anchor: string, insert: string): stri
  * the same Podfile, so repeated prebuilds over an existing ios/ folder are safe.
  *
  * The pods sit inside `if ENV['VIRO_IOS_PODS'] != 'skip'`. Viro's iOS binaries
- * (ViroReact.xcframework, ViroKit.xcframework) are device-only arm64 builds with no
- * simulator slice, so a simulator build has to leave them out:
+ * (ViroReact.xcframework, ViroKit.xcframework) carry a device slice (ios-arm64)
+ * and a simulator slice (ios-arm64-simulator), so a plain `pod install`
+ * serves device and simulator builds alike. The guard stays as an opt-out:
  *
  *     VIRO_IOS_PODS=skip pod install
  *
- * The app then builds without any Viro native code, and the JS side finds the
- * Viro native modules missing. A plain `pod install` brings them back for a
- * device build.
+ * builds the app without any Viro native code, and the JS side then finds the
+ * Viro native modules missing.
  */
 export function applyViroPodfile(podfile: string, options: ViroPodfileOptions): string {
   const {
@@ -147,9 +147,9 @@ export function applyViroPodfile(podfile: string, options: ViroPodfileOptions): 
 
   let pods =
     `  ${PODS_BEGIN} (written by the @reactvision/react-viro config plugin)\n` +
-    `  # Viro's iOS binaries are device-only (arm64, no simulator slice). Before a\n` +
-    `  # simulator build, run \`${VIRO_IOS_PODS_ENV}=skip pod install\` to leave every Viro\n` +
-    `  # pod out; a plain \`pod install\` puts them back for device builds.\n` +
+    `  # Viro's iOS binaries carry device and simulator slices. To build without any\n` +
+    `  # Viro native code, run \`${VIRO_IOS_PODS_ENV}=skip pod install\`; a plain\n` +
+    `  # \`pod install\` puts the Viro pods back.\n` +
     `  if ENV['${VIRO_IOS_PODS_ENV}'] != 'skip'\n` +
     `    # ViroReact with integrated New Architecture (Fabric) support\n` +
     `    pod 'ViroReact', :path => '${viroIosRoot}'\n` +
@@ -282,8 +282,8 @@ const withEnabledBitcode: ConfigPlugin = (config) =>
  * Earlier plugin versions wrote `EXCLUDED_ARCHS[sdk=iphonesimulator*] = arm64`
  * into every target. That made simulator builds x86_64-only, and xcodebuild
  * rejects arm64-only simulators (any Apple-silicon simulator runtime without
- * Rosetta) because the app's platforms no longer match. Simulator builds now
- * leave Viro out with VIRO_IOS_PODS=skip instead, so this removes the old
+ * Rosetta) because the app's platforms no longer match. Viro now ships an arm64
+ * simulator slice, so nothing needs excluding, and this removes the old
  * setting from projects that still carry it. pbxproj files hold the key both
  * quoted and unquoted, and the value as `arm64` or `"arm64"`; every spelling
  * goes. A different value set by the app itself is left alone.
