@@ -26,7 +26,7 @@ The document-authoring container contains the generated artifacts, not the user'
 | Observation | Source / precision | Next action |
 | --- | --- | --- |
 | Upstream Viro manifest and GitHub latest release reported **3.0.1**. | `ReactVision/viro`, `package.json`; release endpoint. This matches the user-confirmed target. [U01] [U02] | Pin 3.0.1 and match its registry package to source and bundled artifacts. The version-choice discrepancy is resolved. |
-| User fork manifest reported **3.0.0-moyo.4**. | `mikevocalz/viro`, `decax9-three-panel`, package blob `a0d07b0509514707c3518fbc62313e48489f1080`. [U04] | Find the actual local branch/worktree and installed package; keep the historical suffix only as provenance. |
+| User fork manifest reported **3.0.0-moyo.4**. | `mikevocalz/viro`, host-app branch at `2bb0b5a`, package blob `a0d07b0509514707c3518fbc62313e48489f1080`. [U04] | Find the actual local branch/worktree and installed package; keep the historical suffix only as provenance. |
 | Upstream browser package source reported **1.0.0**. | Viro upstream peer `^1.0.0`; fork peer `>=0.0.1`; source manifest blob `e52ee482e3339256b5586c51e7bf1e6dc2f21a08`. [U01] [U04] [U07] | Upgrade the matching loader/C API/WASM assets, not just the main package. |
 | Browser renderer has a real lifecycle gap. | `src/ViroWebRenderer.ts`, blob `774a7cdc155a349cd7c42ff33717a860c78d8118`: disposal does not cancel the WASM loop. [U06] | Recheck target/local changes, then implement teardown and mount/unmount regression. |
 | Browser pointer cancellation follows pointer-up; shown path does not forward pointer identity/capture. | Same class/snapshot. This is a source risk, not a measured user-visible bug. [U06] | Trace native actions; cancellation must never commit activation. |
@@ -163,13 +163,13 @@ The full document has the complete source register. The links below cover the cr
 [U01]: https://github.com/ReactVision/viro/blob/main/package.json
 [U02]: https://github.com/ReactVision/viro/releases/latest
 [U03]: https://github.com/ReactVision/viro/blob/main/CHANGELOG.md
-[U04]: https://github.com/mikevocalz/viro/blob/decax9-three-panel/package.json
+[U04]: https://github.com/mikevocalz/viro/blob/2bb0b5abbc707810ae2b49221917a80c7ee50b41/package.json
 [U05]: https://github.com/ReactVision/viro-web-renderer/blob/main/README.md
 [U06]: https://github.com/ReactVision/viro-web-renderer/blob/main/src/ViroWebRenderer.ts
 [U07]: https://github.com/ReactVision/viro-web-renderer/blob/main/package.json
 [U08]: https://viro-community.readme.io/docs/visionos-setup-guide
 [U09]: https://github.com/mikevocalz/expo-pico/blob/main/README.md
-[U10]: https://github.com/mikevocalz/nitro-canvas-in-Vision/blob/decax9-three-panel/package.json
+[U10]: https://github.com/mikevocalz/nitro-canvas-in-Vision/blob/2bd37ecb67e182c659ab637ce9d50f6766f1aff6/package.json
 [MW01]: https://developers.meta.com/horizon/downloads/package/immersive-web-sdk/v1.0/?view=full_width
 [MW02]: https://developers.meta.com/horizon/documentation/iwsdk/guides/overview/
 [MW03]: https://developers.meta.com/horizon/documentation/web/webxr-overview/
