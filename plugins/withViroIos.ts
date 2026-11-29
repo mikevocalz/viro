@@ -111,14 +111,14 @@ function insertAfterLine(contents: string, anchor: string, insert: string): stri
  * the same Podfile, so repeated prebuilds over an existing ios/ folder are safe.
  *
  * The pods sit inside `if ENV['VIRO_IOS_PODS'] != 'skip'`. Viro's iOS binaries
- * (ViroReact.xcframework, ViroKit.xcframework) are device-only arm64 builds with no
- * simulator slice, so a simulator build has to leave them out:
+ * (ViroReact.xcframework, ViroKit.xcframework) carry a device slice (ios-arm64)
+ * and a simulator slice (ios-arm64-simulator), so a plain `pod install`
+ * serves device and simulator builds alike. The guard stays as an opt-out:
  *
  *     VIRO_IOS_PODS=skip pod install
  *
- * The app then builds without any Viro native code, and the JS side finds the
- * Viro native modules missing. A plain `pod install` brings them back for a
- * device build.
+ * builds the app without any Viro native code, and the JS side then finds the
+ * Viro native modules missing.
  */
 export function applyViroPodfile(podfile: string, options: ViroPodfileOptions): string {
   const {
@@ -147,9 +147,9 @@ export function applyViroPodfile(podfile: string, options: ViroPodfileOptions): 
 
   let pods =
     `  ${PODS_BEGIN} (written by the @reactvision/react-viro config plugin)\n` +
-    `  # Viro's iOS binaries are device-only (arm64, no simulator slice). Before a\n` +
-    `  # simulator build, run \`${VIRO_IOS_PODS_ENV}=skip pod install\` to leave every Viro\n` +
-    `  # pod out; a plain \`pod install\` puts them back for device builds.\n` +
+    `  # Viro's iOS binaries carry device and simulator slices. To build without any\n` +
+    `  # Viro native code, run \`${VIRO_IOS_PODS_ENV}=skip pod install\`; a plain\n` +
+    `  # \`pod install\` puts the Viro pods back.\n` +
     `  if ENV['${VIRO_IOS_PODS_ENV}'] != 'skip'\n` +
     `    # ViroReact with integrated New Architecture (Fabric) support\n` +
     `    pod 'ViroReact', :path => '${viroIosRoot}'\n` +
@@ -282,8 +282,8 @@ const withEnabledBitcode: ConfigPlugin = (config) =>
  * Earlier plugin versions wrote `EXCLUDED_ARCHS[sdk=iphonesimulator*] = arm64`
  * into every target. That made simulator builds x86_64-only, and xcodebuild
  * rejects arm64-only simulators (any Apple-silicon simulator runtime without
- * Rosetta) because the app's platforms no longer match. Simulator builds now
- * leave Viro out with VIRO_IOS_PODS=skip instead, so this removes the old
+ * Rosetta) because the app's platforms no longer match. Viro now ships an arm64
+ * simulator slice, so arm64 must stay in, and this removes the old
  * setting from projects that still carry it. pbxproj files hold the key both
  * quoted and unquoted, and the value as `arm64` or `"arm64"`; every spelling
  * goes. A different value set by the app itself is left alone.
@@ -314,9 +314,58 @@ export function removeSimulatorArm64Exclusion(
 /** Upstream ReactVision's name for {@link removeSimulatorArm64Exclusion}. */
 export const removeExcludedSimulatorArchitectures = removeSimulatorArm64Exclusion;
 
+/**
+ * Viro's simulator slices are arm64 only, so a simulator build that also asks
+ * for x86_64 cannot link the app: CocoaPods picks an xcframework slice only
+ * when it has every arch in $ARCHS, and Xcode resolves a Release simulator
+ * build to `arm64 x86_64`. Xcode 27 runs only on Apple silicon, so x86_64 has
+ * nothing to run on.
+ *
+ * The podspecs exclude x86_64 from their own pod targets. The app target needs
+ * it too, and a podspec cannot reliably set it there: CocoaPods drops a
+ * user_target_xcconfig key when two pods give it different values, and
+ * TensorFlowLiteC, for one, excludes i386. So the plugin adds x86_64 to each
+ * app target's simulator exclusion, after $(inherited) so the Pods xcconfig
+ * value still applies, and keeps whatever the list held already.
+ * Only target configurations (the ones with PRODUCT_NAME) are touched; the
+ * project-level ones are left alone.
+ */
+export function addSimulatorX86_64Exclusion(
+  project: ExportedConfigWithProps<XcodeProject>["modResults"]
+) {
+  const configurations = project.pbxXCBuildConfigurationSection();
+  const quotedKey = '"EXCLUDED_ARCHS[sdk=iphonesimulator*]"';
+  const bareKey = "EXCLUDED_ARCHS[sdk=iphonesimulator*]";
+
+  for (const configuration of Object.values(configurations || {}) as any[]) {
+    const buildSettings = configuration?.buildSettings;
+    if (!buildSettings || typeof buildSettings !== "object") continue;
+    if (buildSettings.PRODUCT_NAME === undefined) continue;
+    const archs: string[] = [];
+    for (const key of [quotedKey, bareKey]) {
+      const value = buildSettings[key];
+      if (typeof value === "string") {
+        for (const arch of value.replace(/"/g, "").split(/\s+/)) {
+          if (arch && !archs.includes(arch)) archs.push(arch);
+        }
+      }
+      delete buildSettings[key];
+    }
+    // $(inherited) keeps what CocoaPods writes into the Pods xcconfig (TensorFlowLiteC's i386,
+    // for one); without it CocoaPods warns that the target overrides that setting.
+    if (!archs.includes("$(inherited)")) archs.unshift("$(inherited)");
+    if (!archs.includes("x86_64")) archs.push("x86_64");
+    buildSettings[quotedKey] = `"${archs.join(" ")}"`;
+  }
+
+  return project;
+}
+
 const withoutSimulatorArm64Exclusion: ConfigPlugin = (config) =>
   withXcodeProject(config, (newConfig) => {
-    newConfig.modResults = removeSimulatorArm64Exclusion(newConfig.modResults);
+    newConfig.modResults = addSimulatorX86_64Exclusion(
+      removeSimulatorArm64Exclusion(newConfig.modResults)
+    );
     return newConfig;
   });
 

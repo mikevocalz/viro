@@ -2281,7 +2281,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Stage the archive into dist/lib/ViroReact.xcframework. Only this platform's slice is replaced, so\n# a device build and a simulator build can run in either order and each keeps the other's slice.\n# A simulator slice must carry arm64 and x86_64: an app's Release simulator build asks for both,\n# and CocoaPods will not pick a slice that lacks one. Builds of the active arch only are skipped.\nif [ \"$PLATFORM_NAME\" = iphonesimulator ]; then\n  case \" $ARCHS \" in *\" arm64 \"*) ;; *) echo \"warning: not staging a simulator slice without arm64 ($ARCHS)\"; exit 0 ;; esac\n  case \" $ARCHS \" in *\" x86_64 \"*) ;; *) echo \"warning: not staging a simulator slice without x86_64 ($ARCHS)\"; exit 0 ;; esac\nfi\nDIST=\"$SRCROOT/dist/lib\"\nXCFRAMEWORK=\"$DIST/ViroReact.xcframework\"\nSTAGE=\"$TARGET_TEMP_DIR/xcframework-slices\"\nset -e\nrm -rf \"$STAGE\"\nmkdir -p \"$STAGE/$PLATFORM_NAME\" \"$DIST\"\ncp \"$TARGET_BUILD_DIR/$FULL_PRODUCT_NAME\" \"$STAGE/$PLATFORM_NAME/\"\nset -- -library \"$STAGE/$PLATFORM_NAME/$FULL_PRODUCT_NAME\"\ni=0\nwhile id=$(/usr/libexec/PlistBuddy -c \"Print :AvailableLibraries:$i:LibraryIdentifier\" \"$XCFRAMEWORK/Info.plist\" 2>/dev/null); do\n  platform=iphoneos\n  if /usr/libexec/PlistBuddy -c \"Print :AvailableLibraries:$i:SupportedPlatformVariant\" \"$XCFRAMEWORK/Info.plist\" 2>/dev/null | grep -q simulator; then\n    platform=iphonesimulator\n  fi\n  i=$((i + 1))\n  [ \"$platform\" = \"$PLATFORM_NAME\" ] && continue\n  mkdir -p \"$STAGE/$platform\"\n  cp \"$XCFRAMEWORK/$id/$FULL_PRODUCT_NAME\" \"$STAGE/$platform/\"\n  set -- \"$@\" -library \"$STAGE/$platform/$FULL_PRODUCT_NAME\"\ndone\nxcodebuild -create-xcframework \"$@\" -output \"$STAGE/ViroReact.xcframework\"\nrm -rf \"$XCFRAMEWORK\"\nmv \"$STAGE/ViroReact.xcframework\" \"$XCFRAMEWORK\"\n";
+			shellScript = "# Stage the archive into dist/lib/ViroReact.xcframework. Only this platform's slice is replaced, so\n# a device build and a simulator build can run in either order and each keeps the other's slice.\n# A simulator slice must carry arm64, the only simulator arch Xcode 27 runs. x86_64 is optional:\n# ViroReact.podspec excludes it from simulator builds, since CocoaPods picks a slice only when it\n# has every arch the build asks for.\nif [ \"$PLATFORM_NAME\" = iphonesimulator ]; then\n  case \" $ARCHS \" in *\" arm64 \"*) ;; *) echo \"warning: not staging a simulator slice without arm64 ($ARCHS)\"; exit 0 ;; esac\nfi\nDIST=\"$SRCROOT/dist/lib\"\nXCFRAMEWORK=\"$DIST/ViroReact.xcframework\"\nSTAGE=\"$TARGET_TEMP_DIR/xcframework-slices\"\nset -e\nrm -rf \"$STAGE\"\nmkdir -p \"$STAGE/$PLATFORM_NAME\" \"$DIST\"\ncp \"$TARGET_BUILD_DIR/$FULL_PRODUCT_NAME\" \"$STAGE/$PLATFORM_NAME/\"\nset -- -library \"$STAGE/$PLATFORM_NAME/$FULL_PRODUCT_NAME\"\ni=0\nwhile id=$(/usr/libexec/PlistBuddy -c \"Print :AvailableLibraries:$i:LibraryIdentifier\" \"$XCFRAMEWORK/Info.plist\" 2>/dev/null); do\n  platform=iphoneos\n  if /usr/libexec/PlistBuddy -c \"Print :AvailableLibraries:$i:SupportedPlatformVariant\" \"$XCFRAMEWORK/Info.plist\" 2>/dev/null | grep -q simulator; then\n    platform=iphonesimulator\n  fi\n  i=$((i + 1))\n  [ \"$platform\" = \"$PLATFORM_NAME\" ] && continue\n  mkdir -p \"$STAGE/$platform\"\n  cp \"$XCFRAMEWORK/$id/$FULL_PRODUCT_NAME\" \"$STAGE/$platform/\"\n  set -- \"$@\" -library \"$STAGE/$platform/$FULL_PRODUCT_NAME\"\ndone\nxcodebuild -create-xcframework \"$@\" -output \"$STAGE/ViroReact.xcframework\"\nrm -rf \"$XCFRAMEWORK\"\nmv \"$STAGE/ViroReact.xcframework\" \"$XCFRAMEWORK\"\n";
 		};
 		50C8E889DD95560E347681F6 /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -2625,7 +2625,7 @@
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
-					"$(PROJECT_DIR)/dist/ViroRenderer/ViroKit.xcframework/ios-arm64_x86_64-simulator",
+					"$(PROJECT_DIR)/dist/ViroRenderer/ViroKit.xcframework/ios-arm64-simulator",
 				);
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/../Examples/node_modules/react-native/React/**",
@@ -2656,7 +2656,7 @@
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
-					"$(PROJECT_DIR)/dist/ViroRenderer/ViroKit.xcframework/ios-arm64_x86_64-simulator",
+					"$(PROJECT_DIR)/dist/ViroRenderer/ViroKit.xcframework/ios-arm64-simulator",
 				);
 				GCC_GENERATE_DEBUGGING_SYMBOLS = NO;
 				HEADER_SEARCH_PATHS = (

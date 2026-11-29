@@ -58,6 +58,7 @@ describe("withViro", () => {
 });
 
 import {
+  addSimulatorX86_64Exclusion,
   applyViroPodfile,
   removeSimulatorArm64Exclusion,
 } from "../plugins/withViroIos";
@@ -152,6 +153,47 @@ describe("removeSimulatorArm64Exclusion", () => {
     expect(section.a.buildSettings).toEqual({ PRODUCT_NAME: "App" });
     expect(section.b.buildSettings).toEqual({ PRODUCT_NAME: "App" });
     expect(section.c.buildSettings["EXCLUDED_ARCHS[sdk=iphonesimulator*]"]).toBe("i386");
+  });
+});
+
+describe("addSimulatorX86_64Exclusion", () => {
+  const KEY = '"EXCLUDED_ARCHS[sdk=iphonesimulator*]"';
+  const BARE = "EXCLUDED_ARCHS[sdk=iphonesimulator*]";
+
+  test("adds x86_64 to app target configurations and keeps the archs already listed", () => {
+    const section: Record<string, any> = {
+      none: { buildSettings: { PRODUCT_NAME: "App" } },
+      tflite: { buildSettings: { PRODUCT_NAME: "App", [KEY]: '"i386"' } },
+      bare: { buildSettings: { PRODUCT_NAME: "App", [BARE]: "i386" } },
+      already: { buildSettings: { PRODUCT_NAME: "App", [KEY]: '"x86_64"' } },
+      project: { buildSettings: { SDKROOT: "iphoneos" } },
+      none_comment: "Debug",
+    };
+    addSimulatorX86_64Exclusion({ pbxXCBuildConfigurationSection: () => section } as any);
+    expect(section.none.buildSettings[KEY]).toBe('"$(inherited) x86_64"');
+    expect(section.tflite.buildSettings[KEY]).toBe('"$(inherited) i386 x86_64"');
+    expect(section.bare.buildSettings).toEqual({ PRODUCT_NAME: "App", [KEY]: '"$(inherited) i386 x86_64"' });
+    expect(section.already.buildSettings[KEY]).toBe('"$(inherited) x86_64"');
+    expect(section.project.buildSettings).toEqual({ SDKROOT: "iphoneos" });
+  });
+
+  test("gives the same project when run twice", () => {
+    const section: Record<string, any> = {
+      a: { buildSettings: { PRODUCT_NAME: "App", [KEY]: '"i386"' } },
+    };
+    const project = { pbxXCBuildConfigurationSection: () => section } as any;
+    addSimulatorX86_64Exclusion(project);
+    addSimulatorX86_64Exclusion(project);
+    expect(section.a.buildSettings[KEY]).toBe('"$(inherited) i386 x86_64"');
+  });
+
+  test("runs after the arm64 cleanup, so an old arm64 exclusion becomes x86_64", () => {
+    const section: Record<string, any> = {
+      a: { buildSettings: { PRODUCT_NAME: "App", [KEY]: '"arm64"' } },
+    };
+    const project = { pbxXCBuildConfigurationSection: () => section } as any;
+    addSimulatorX86_64Exclusion(removeSimulatorArm64Exclusion(project));
+    expect(section.a.buildSettings[KEY]).toBe('"$(inherited) x86_64"');
   });
 });
 

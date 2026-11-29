@@ -64,9 +64,10 @@ echo "3. the simulator slice defines the same Objective-C classes as the device 
 SIM_ARCHIVE=$(ls ios/dist/lib/ViroReact.xcframework/ios-*-simulator/libViroReact.a 2>/dev/null | head -1 || true)
 classes() { xcrun nm -gU -arch arm64 "$1" 2>/dev/null | awk '$3 ~ /^_OBJC_CLASS_\$_/ { print $3 }' | sort -u; }
 if [ -z "$SIM_ARCHIVE" ]; then
-    # This fork ships device-only binaries (ViroKit has no simulator slice either);
-    # simulator builds leave Viro out with VIRO_IOS_PODS=skip.
-    echo "   device slice only; simulator builds use VIRO_IOS_PODS=skip"
+    # The release ships a simulator slice; without one, simulator builds of an app fail to link.
+    echo "   MISSING: no ios-*-simulator slice in ios/dist/lib/ViroReact.xcframework"
+    echo "            build ViroReact.xcodeproj for iphonesimulator with ARCHS=arm64"
+    status=1
 elif ! slice_diff=$(diff <(classes "$ARCHIVE") <(classes "$SIM_ARCHIVE")); then
     echo "   the slices differ; rebuild both from ViroReact.xcodeproj:"
     printf '%s\n' "$slice_diff" | sed 's/^/   /'
