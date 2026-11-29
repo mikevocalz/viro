@@ -325,7 +325,8 @@ export const removeExcludedSimulatorArchitectures = removeSimulatorArm64Exclusio
  * it too, and a podspec cannot reliably set it there: CocoaPods drops a
  * user_target_xcconfig key when two pods give it different values, and
  * TensorFlowLiteC, for one, excludes i386. So the plugin adds x86_64 to each
- * app target's simulator exclusion and keeps whatever the list held already.
+ * app target's simulator exclusion, after $(inherited) so the Pods xcconfig
+ * value still applies, and keeps whatever the list held already.
  * Only target configurations (the ones with PRODUCT_NAME) are touched; the
  * project-level ones are left alone.
  */
@@ -350,6 +351,9 @@ export function addSimulatorX86_64Exclusion(
       }
       delete buildSettings[key];
     }
+    // $(inherited) keeps what CocoaPods writes into the Pods xcconfig (TensorFlowLiteC's i386,
+    // for one); without it CocoaPods warns that the target overrides that setting.
+    if (!archs.includes("$(inherited)")) archs.unshift("$(inherited)");
     if (!archs.includes("x86_64")) archs.push("x86_64");
     buildSettings[quotedKey] = `"${archs.join(" ")}"`;
   }

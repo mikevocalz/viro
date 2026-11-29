@@ -170,10 +170,10 @@ describe("addSimulatorX86_64Exclusion", () => {
       none_comment: "Debug",
     };
     addSimulatorX86_64Exclusion({ pbxXCBuildConfigurationSection: () => section } as any);
-    expect(section.none.buildSettings[KEY]).toBe('"x86_64"');
-    expect(section.tflite.buildSettings[KEY]).toBe('"i386 x86_64"');
-    expect(section.bare.buildSettings).toEqual({ PRODUCT_NAME: "App", [KEY]: '"i386 x86_64"' });
-    expect(section.already.buildSettings[KEY]).toBe('"x86_64"');
+    expect(section.none.buildSettings[KEY]).toBe('"$(inherited) x86_64"');
+    expect(section.tflite.buildSettings[KEY]).toBe('"$(inherited) i386 x86_64"');
+    expect(section.bare.buildSettings).toEqual({ PRODUCT_NAME: "App", [KEY]: '"$(inherited) i386 x86_64"' });
+    expect(section.already.buildSettings[KEY]).toBe('"$(inherited) x86_64"');
     expect(section.project.buildSettings).toEqual({ SDKROOT: "iphoneos" });
   });
 
@@ -184,7 +184,7 @@ describe("addSimulatorX86_64Exclusion", () => {
     const project = { pbxXCBuildConfigurationSection: () => section } as any;
     addSimulatorX86_64Exclusion(project);
     addSimulatorX86_64Exclusion(project);
-    expect(section.a.buildSettings[KEY]).toBe('"i386 x86_64"');
+    expect(section.a.buildSettings[KEY]).toBe('"$(inherited) i386 x86_64"');
   });
 
   test("runs after the arm64 cleanup, so an old arm64 exclusion becomes x86_64", () => {
@@ -193,7 +193,7 @@ describe("addSimulatorX86_64Exclusion", () => {
     };
     const project = { pbxXCBuildConfigurationSection: () => section } as any;
     addSimulatorX86_64Exclusion(removeSimulatorArm64Exclusion(project));
-    expect(section.a.buildSettings[KEY]).toBe('"x86_64"');
+    expect(section.a.buildSettings[KEY]).toBe('"$(inherited) x86_64"');
   });
 });
 
