@@ -283,7 +283,7 @@ const withEnabledBitcode: ConfigPlugin = (config) =>
  * into every target. That made simulator builds x86_64-only, and xcodebuild
  * rejects arm64-only simulators (any Apple-silicon simulator runtime without
  * Rosetta) because the app's platforms no longer match. Viro now ships an arm64
- * simulator slice, so nothing needs excluding, and this removes the old
+ * simulator slice, so arm64 must stay in, and this removes the old
  * setting from projects that still carry it. pbxproj files hold the key both
  * quoted and unquoted, and the value as `arm64` or `"arm64"`; every spelling
  * goes. A different value set by the app itself is left alone.
@@ -314,9 +314,54 @@ export function removeSimulatorArm64Exclusion(
 /** Upstream ReactVision's name for {@link removeSimulatorArm64Exclusion}. */
 export const removeExcludedSimulatorArchitectures = removeSimulatorArm64Exclusion;
 
+/**
+ * Viro's simulator slices are arm64 only, so a simulator build that also asks
+ * for x86_64 cannot link the app: CocoaPods picks an xcframework slice only
+ * when it has every arch in $ARCHS, and Xcode resolves a Release simulator
+ * build to `arm64 x86_64`. Xcode 27 runs only on Apple silicon, so x86_64 has
+ * nothing to run on.
+ *
+ * The podspecs exclude x86_64 from their own pod targets. The app target needs
+ * it too, and a podspec cannot reliably set it there: CocoaPods drops a
+ * user_target_xcconfig key when two pods give it different values, and
+ * TensorFlowLiteC, for one, excludes i386. So the plugin adds x86_64 to each
+ * app target's simulator exclusion and keeps whatever the list held already.
+ * Only target configurations (the ones with PRODUCT_NAME) are touched; the
+ * project-level ones are left alone.
+ */
+export function addSimulatorX86_64Exclusion(
+  project: ExportedConfigWithProps<XcodeProject>["modResults"]
+) {
+  const configurations = project.pbxXCBuildConfigurationSection();
+  const quotedKey = '"EXCLUDED_ARCHS[sdk=iphonesimulator*]"';
+  const bareKey = "EXCLUDED_ARCHS[sdk=iphonesimulator*]";
+
+  for (const configuration of Object.values(configurations || {}) as any[]) {
+    const buildSettings = configuration?.buildSettings;
+    if (!buildSettings || typeof buildSettings !== "object") continue;
+    if (buildSettings.PRODUCT_NAME === undefined) continue;
+    const archs: string[] = [];
+    for (const key of [quotedKey, bareKey]) {
+      const value = buildSettings[key];
+      if (typeof value === "string") {
+        for (const arch of value.replace(/"/g, "").split(/\s+/)) {
+          if (arch && !archs.includes(arch)) archs.push(arch);
+        }
+      }
+      delete buildSettings[key];
+    }
+    if (!archs.includes("x86_64")) archs.push("x86_64");
+    buildSettings[quotedKey] = `"${archs.join(" ")}"`;
+  }
+
+  return project;
+}
+
 const withoutSimulatorArm64Exclusion: ConfigPlugin = (config) =>
   withXcodeProject(config, (newConfig) => {
-    newConfig.modResults = removeSimulatorArm64Exclusion(newConfig.modResults);
+    newConfig.modResults = addSimulatorX86_64Exclusion(
+      removeSimulatorArm64Exclusion(newConfig.modResults)
+    );
     return newConfig;
   });
 

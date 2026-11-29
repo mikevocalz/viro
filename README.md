@@ -52,7 +52,7 @@ For step-by-step setup instructions, including platform-specific permissions and
 
 ### iOS Simulator builds
 
-Viro's iOS binaries (`ios/dist/lib/ViroReact.xcframework` and `ios/dist/ViroRenderer/ViroKit.xcframework`) carry a device slice (`ios-arm64`) and an arm64 simulator slice (`ios-arm64-simulator`). A plain `pod install` works for both device and simulator builds, and Viro scenes render in the simulator. The pods set `EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64` on the app target, since there is no x86_64 simulator slice; Xcode 27 runs only on Apple silicon, so nothing needs one.
+Viro's iOS binaries (`ios/dist/lib/ViroReact.xcframework` and `ios/dist/ViroRenderer/ViroKit.xcframework`) carry a device slice (`ios-arm64`) and an arm64 simulator slice (`ios-arm64-simulator`). A plain `pod install` works for both device and simulator builds, and Viro scenes render in the simulator. There is no x86_64 simulator slice; Xcode 27 runs only on Apple silicon, so nothing needs one. The pods exclude x86_64 from simulator builds of their own targets, and the Expo config plugin adds `x86_64` to the app target's `EXCLUDED_ARCHS[sdk=iphonesimulator*]` (keeping anything already listed there), because a Release simulator build otherwise asks for `arm64 x86_64` and the link fails. Without Expo, set that on the app target yourself.
 
 ARKit cannot track in the simulator: there is no camera and no motion data. `ViroARSceneNavigator` logs a warning there and shows no camera feed, and `isARSupportedOnDevice()` resolves `{ isARSupported: false }`, so use it to show a fallback. `Viro3DSceneNavigator` and `ViroVRSceneNavigator` do not use ARKit and render normally.
 
