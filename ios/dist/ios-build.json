@@ -11,12 +11,16 @@
     "knownGap": "ReactVisionCCA is not linked: its headers live in ReactVision's private reactvisioncca repository, so the __has_include guards compile the iOS cloud-anchor, geospatial, co-location and VPS providers out and they report themselves unavailable. The replaced ReactVision build exported 173 ReactVisionCCA symbols. The fork's Android builds have the same gap (libviro_renderer.so does not link libreactvisioncca.so)."
   },
   "libViroReact.a": {
-    "path": "ios/dist/lib/libViroReact.a",
-    "sha256": "b714953dca04bc4d298d7920e8b9d8da4b6f138c18f68ff86cdc3cbd5fd209fd",
+    "path": "ios/dist/lib/ViroReact.xcframework/ios-arm64/libViroReact.a",
+    "sha256": "ea6d5b351e322fbc7770244fbe70e6c4dbd9f89f58e128d228b84ed18b5bb838",
     "sourceRepository": "mikevocalz/viro",
-    "sourceCommit": "7fdfd2391ccf2da772d2fc999ed93498c0abd2fc (sync/upstream-3.1.0-v2 after merging fork main)",
-    "packaging": "Local xcodebuild ViroReact.xcworkspace, scheme ViroReact, Release, iphoneos, ARCHS=arm64, against the ViroKit.framework above and react-native 0.88.0 pods. HEADER_SEARCH_PATHS overridden on the command line to the Pods paths plus $(SRCROOT)/ViroReact/**: the target's recursive $(inherited)/** pulls Pods/ReactNativeDependencies/Headers/folly in as a system include directory, and folly/math.h then shadows <math.h>.",
-    "replaces": "b85eceb202a911e7a12ae42feb31df6e598d8300458fbe6608f07ead94d0ae32 (ReactVision's 3.1.0 build)",
-    "validation": "Build EXIT=0. 158 Objective-C classes: the 156 of the replaced archive plus VRTExternalVideo and VRTExternalVideoManager, which ViroReactExternalVideo.podspec now skips when the archive carries them. Every external VRO/Viro symbol resolves against the ViroKit above. scripts/check-ios-bridge.sh passes. No device run."
+    "sourceCommit": "feat/material-blend (3.3.0-moyo.5: Viro3DObject materialOverrides, surface modifiers reach PBR lighting), branched from main 4f7d5f6a",
+    "packaging": "Local xcodebuild ViroReact.xcworkspace, scheme ViroReact, Release, -sdk iphoneos and -sdk iphonesimulator, ARCHS=arm64, against the ViroKit.xcframework in ios/dist/ViroRenderer and react-native 0.88.1 pods, under Xcode 27.1 (27A9269). HEADER_SEARCH_PATHS overridden on the command line to the resolved list without the stale ../Examples/node_modules entry. The pod install edits to Podfile.lock, project.pbxproj and PrivacyInfo.xcprivacy were reverted.",
+    "replaces": "the 3.3.0-moyo.4 archive (feat/material-blend at 54067d39)",
+    "validation": "Both passes: BUILD SUCCEEDED. Both slices define _VRTShaderModifierCode, -[VRTNode hasMaterialMerges] and -[VRTNode mergeOverridesInto:materialManager:]. scripts/check-ios-bridge.sh passes. No simulator or device run.",
+    "simulatorSlice": {
+      "path": "ios/dist/lib/ViroReact.xcframework/ios-arm64-simulator/libViroReact.a",
+      "sha256": "dfbf937908813676deb17855a8d8e2d76e9542337787abb9fb6fdd6479c99da3"
+    }
   }
 }

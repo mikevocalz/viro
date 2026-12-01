@@ -215,8 +215,8 @@
                 [strongSelf applyMaterialsRecursive:YES];
             }
 
-            // Apply shader overrides if specified (preserves textures)
-            if (strongSelf.shaderOverrides) {
+            // Apply shaderOverrides and materialOverrides if specified (preserves textures)
+            if ([strongSelf hasMaterialMerges]) {
                 [strongSelf applyShaderOverridesRecursive:YES];
             }
 

@@ -329,6 +329,8 @@ public class VRTNode extends VRTComponent {
 
     protected List<Material> mMaterials;
     protected List<String> mShaderOverrides;
+    // Model material name to the registered material names merged into that material only
+    protected java.util.Map<String, List<String>> mMaterialOverrides;
     protected java.util.HashMap<String, java.util.ArrayList<Material>> mShaderOverrideMap;
     // Store original embedded materials from GLB before any shader overrides
     // This allows us to always start from the true baseline when switching shaders
@@ -344,6 +346,8 @@ public class VRTNode extends VRTComponent {
     private static final long UNIFORM_UPDATE_THROTTLE_MS = 30; // Limit to ~33fps max
     private static java.util.Map<String, Long> sLastUniformUpdateTime = new java.util.HashMap<>();
     private static java.util.Map<String, Boolean> sLastUniformUpdateSuccess = new java.util.HashMap<>();
+    // Throttled values waiting for their window to end, by material and uniform name
+    private static final java.util.Map<String, Object[]> sPendingUniformUpdates = new java.util.HashMap<>();
 
     // Track all nodes using each material (for direct material updates, not shader overrides)
     private static java.util.Map<String, java.util.Set<WeakReference<VRTNode>>> sMaterialUsageRegistry =
@@ -487,10 +491,11 @@ public class VRTNode extends VRTComponent {
             }
 
             // Clean up shader overrides
-            if (mShaderOverrides != null && !mShaderOverrides.isEmpty()) {
+            if (hasMaterialMerges()) {
                 // Remove this node from the global registry
                 sShaderOverrideNodesRegistry.remove(getId());
                 mShaderOverrides = null;
+                mMaterialOverrides = null;
             }
             if (mShaderOverrideMap != null) {
                 mShaderOverrideMap.clear();
@@ -1067,42 +1072,53 @@ public class VRTNode extends VRTComponent {
     }
 
     public void setShaderOverrides(List<String> shaderOverrides) {
-        Log.d(TAG, "VRTNode.setShaderOverrides called with: " +
-              (shaderOverrides != null ? shaderOverrides.size() + " overrides" : "null"));
-
         mShaderOverrides = shaderOverrides;
+        refreshMaterialMerges();
+    }
 
-        // If clearing shader overrides, unregister from global registry
-        if (shaderOverrides == null || shaderOverrides.isEmpty()) {
-            Log.d(TAG, "Clearing shader overrides");
-            // Remove this node from registry using its ID
-            sShaderOverrideNodesRegistry.remove(getId());
-            if (mShaderOverrideMap != null) {
-                mShaderOverrideMap.clear();
-            }
+    /**
+     * Model material name (glTF {@code materials[].name}) to the registered material names
+     * merged into that material only.
+     */
+    public void setMaterialOverrides(java.util.Map<String, List<String>> materialOverrides) {
+        mMaterialOverrides = materialOverrides;
+        refreshMaterialMerges();
+    }
 
-            // Restore original embedded materials when removing all shader overrides
-            if (mOriginalEmbeddedMaterials != null && mNodeJni != null) {
-                Geometry geometry = mNodeJni.getGeometry();
-                if (geometry != null) {
-                    geometry.setMaterials(mOriginalEmbeddedMaterials);
-                    geometry.updateSubstrate();
-                }
-                // Clear stored materials
-                mOriginalEmbeddedMaterials = null;
-            }
+    /** True while shaderOverrides or materialOverrides names anything to merge. */
+    public boolean hasMaterialMerges() {
+        return (mShaderOverrides != null && !mShaderOverrides.isEmpty())
+                || (mMaterialOverrides != null && !mMaterialOverrides.isEmpty());
+    }
 
-            // Restore original materials for all child nodes
-            if (mChildNodeOriginalMaterials != null && !mChildNodeOriginalMaterials.isEmpty() && mNodeJni != null) {
-                restoreChildNodeMaterials(mNodeJni);
-                mChildNodeOriginalMaterials.clear();
-                mChildNodeOriginalMaterials = null;
-            }
-        } else {
-            Log.d(TAG, "Setting shader overrides: " + shaderOverrides);
+    // Re-merges after either override prop changes, or puts the model's own materials back
+    // once neither names anything.
+    private void refreshMaterialMerges() {
+        if (hasMaterialMerges()) {
             // Register this node for uniform updates (replace any existing entry)
             sShaderOverrideNodesRegistry.put(getId(), new WeakReference<>(this));
             applyShaderOverrides();
+            return;
+        }
+
+        sShaderOverrideNodesRegistry.remove(getId());
+        if (mShaderOverrideMap != null) {
+            mShaderOverrideMap.clear();
+        }
+
+        if (mOriginalEmbeddedMaterials != null && mNodeJni != null) {
+            Geometry geometry = mNodeJni.getGeometry();
+            if (geometry != null) {
+                geometry.setMaterials(mOriginalEmbeddedMaterials);
+                geometry.updateSubstrate();
+            }
+            mOriginalEmbeddedMaterials = null;
+        }
+
+        if (mChildNodeOriginalMaterials != null && !mChildNodeOriginalMaterials.isEmpty() && mNodeJni != null) {
+            restoreChildNodeMaterials(mNodeJni);
+            mChildNodeOriginalMaterials.clear();
+            mChildNodeOriginalMaterials = null;
         }
     }
 
@@ -1112,174 +1128,128 @@ public class VRTNode extends VRTComponent {
         applyShaderOverridesRecursive(true);
     }
 
-    protected void applyShaderOverridesRecursive(boolean recursive) {
-        Log.d(TAG, "applyShaderOverridesRecursive called, recursive=" + recursive);
+    /** True when this node merged the registered material {@code materialName} into a geometry. */
+    boolean usesOverrideMaterial(String materialName) {
+        return mShaderOverrideMap != null && mShaderOverrideMap.containsKey(materialName);
+    }
 
-        if (mNodeJni == null || mShaderOverrides == null || mShaderOverrides.isEmpty()) {
-            Log.d(TAG, "applyShaderOverridesRecursive: early return - mNodeJni=" +
-                  (mNodeJni != null) + ", mShaderOverrides=" +
-                  (mShaderOverrides != null ? mShaderOverrides.size() : "null"));
+    // The registered material names that merge into one of the model's own materials: the
+    // last registered shaderOverrides name (each one used to replace the merge the one
+    // before it made, so the last won), then whatever materialOverrides lists under that
+    // material's name in the model file.
+    private List<String> overrideNamesForMaterial(Material material, MaterialManager materialManager) {
+        List<String> names = new ArrayList<>();
+        if (mShaderOverrides != null) {
+            for (int i = mShaderOverrides.size() - 1; i >= 0; i--) {
+                String name = mShaderOverrides.get(i);
+                if (materialManager.getMaterial(name) != null) {
+                    names.add(name);
+                    break;
+                }
+            }
+        }
+        if (mMaterialOverrides != null && !mMaterialOverrides.isEmpty()) {
+            String modelName = material.getName();
+            List<String> named = modelName != null ? mMaterialOverrides.get(modelName) : null;
+            if (named != null) {
+                names.addAll(named);
+            }
+        }
+        return names;
+    }
+
+    // Builds what one geometry draws from its own materials. A material no override names
+    // is passed through as it is; the others are copied once and every override that names
+    // them merges into the copy, which keeps a GLB's embedded textures and its skinning
+    // modifier. Each copy is recorded under each override's name so
+    // ViroMaterials.updateShaderUniform reaches it.
+    private ArrayList<Material> mergeOverridesInto(List<Material> originals, MaterialManager materialManager) {
+        ArrayList<Material> merged = new ArrayList<>(originals.size());
+        for (Material originalMat : originals) {
+            List<String> names = overrideNamesForMaterial(originalMat, materialManager);
+            if (names.isEmpty()) {
+                merged.add(originalMat);
+                continue;
+            }
+            Material mergedMat = new Material(originalMat);
+            for (String name : names) {
+                Material overrideMat = materialManager.getMaterial(name);
+                if (overrideMat == null) {
+                    Log.e(TAG, "Unknown Shader Material: \"" + name + "\"");
+                    continue;
+                }
+                MaterialManager.MaterialWrapper wrapper = materialManager.getMaterialWrapper(name);
+                copyShaderModifiersAndUniforms(overrideMat, mergedMat,
+                        wrapper != null ? wrapper.getMaterialSource() : null);
+                java.util.ArrayList<Material> tracked = mShaderOverrideMap.get(name);
+                if (tracked == null) {
+                    tracked = new java.util.ArrayList<>();
+                    mShaderOverrideMap.put(name, tracked);
+                }
+                tracked.add(mergedMat);
+            }
+            merged.add(mergedMat);
+        }
+        return merged;
+    }
+
+    protected void applyShaderOverridesRecursive(boolean recursive) {
+        if (mNodeJni == null || !hasMaterialMerges()) {
             return;
         }
 
-        Log.d(TAG, "Applying shader overrides: " + mShaderOverrides);
-
-        // Initialize shader override map if needed
+        // Rebuilt from scratch below.
         if (mShaderOverrideMap == null) {
             mShaderOverrideMap = new java.util.HashMap<>();
         }
         mShaderOverrideMap.clear();
+        MaterialManager materialManager = getReactContext().getNativeModule(MaterialManager.class);
 
-        // Apply to this node's geometry
         // For 3D models (GLB/FBX/VRX), geometry is often on child nodes, not the root
         Geometry geometry = mNodeJni.getGeometry();
-        Log.d(TAG, "Node geometry: " + (geometry != null ? "found" : "null"));
         if (geometry != null) {
-            // Get materials from geometry
             List<Material> currentMaterials = geometry.getMaterials();
-            Log.d(TAG, "Current materials count: " + (currentMaterials != null ? currentMaterials.size() : "null"));
-
-            // Check if we have materials to work with
-            if (currentMaterials == null || currentMaterials.isEmpty()) {
-                // Model hasn't loaded yet or has no materials, skip for now
-                Log.d(TAG, "No materials yet, skipping root node");
-            } else {
-                // Store original embedded materials on first call (only if non-empty!)
-                // This ensures we always start from the true GLB materials, not previously modified ones
+            if (currentMaterials != null && !currentMaterials.isEmpty()) {
+                // Store the true GLB materials on first call, so every merge starts from them
                 if (mOriginalEmbeddedMaterials == null) {
                     mOriginalEmbeddedMaterials = new java.util.ArrayList<>(currentMaterials);
-                    Log.d(TAG, "Stored " + mOriginalEmbeddedMaterials.size() + " original materials");
                 }
-
-                // Always use the stored original embedded materials as the baseline
-                List<Material> originalMaterials = mOriginalEmbeddedMaterials;
-                Log.d(TAG, "Using " + originalMaterials.size() + " original materials as baseline");
-                MaterialManager materialManager = getReactContext().getNativeModule(MaterialManager.class);
-
-                // For each shader override material, extract shader modifiers and uniforms
-                for (String shaderMaterialName : mShaderOverrides) {
-                    Log.d(TAG, "Processing shader override: " + shaderMaterialName);
-                    Material shaderMaterial = materialManager.getMaterial(shaderMaterialName);
-                    if (shaderMaterial == null) {
-                        Log.e(TAG, "Unknown Shader Material: \"" + shaderMaterialName + "\"");
-                        continue;
-                    }
-                    Log.d(TAG, "Found shader material: " + shaderMaterialName);
-
-                    // Track cloned materials for this shader override
-                    java.util.ArrayList<Material> clonedMaterialsList = new java.util.ArrayList<>();
-
-                    // Clone original materials and merge shader modifiers
-                    java.util.ArrayList<Material> mergedMaterials = new java.util.ArrayList<>();
-                    Log.d(TAG, "Creating merged materials for " + originalMaterials.size() + " original materials");
-                    MaterialManager.MaterialWrapper shaderWrapper =
-                            materialManager.getMaterialWrapper(shaderMaterialName);
-
-                    for (Material originalMat : originalMaterials) {
-                        // Create a new material copying the original (preserves textures)
-                        Log.d(TAG, "Copying material via Material(originalMat) constructor");
-                        Material mergedMat = new Material(originalMat);
-                        Log.d(TAG, "Material copied successfully");
-
-                        // Copy shader modifiers from shader material
-                        // Note: Material class doesn't expose getShaderModifiers in Java,
-                        // so we rely on C++ copy constructor handling this
-                        copyShaderModifiersAndUniforms(shaderMaterial, mergedMat,
-                                shaderWrapper != null ? shaderWrapper.getMaterialSource() : null);
-
-                        mergedMaterials.add(mergedMat);
-                        clonedMaterialsList.add(mergedMat);
-                    }
-
-                    Log.d(TAG, "Created " + mergedMaterials.size() + " merged materials");
-
-                    // Store cloned materials for uniform updates
-                    mShaderOverrideMap.put(shaderMaterialName, clonedMaterialsList);
-
-                    // Apply merged materials to geometry
-                    Log.d(TAG, "Applying merged materials to geometry");
-                    geometry.setMaterials(mergedMaterials);
-                    Log.d(TAG, "Merged materials applied successfully");
-
-                    // Force geometry substrate to reset after shader override materials are applied
-                    geometry.updateSubstrate();
-                }
+                geometry.setMaterials(mergeOverridesInto(mOriginalEmbeddedMaterials, materialManager));
+                geometry.updateSubstrate();
             }
         }
 
-        // Recursively apply to children if requested
         if (recursive) {
             for (Node child : mNodeJni.getChildNodes()) {
-                applyShaderOverridesToNode(child);
+                applyShaderOverridesToNode(child, materialManager);
             }
         }
     }
 
-    private void applyShaderOverridesToNode(Node node) {
+    private void applyShaderOverridesToNode(Node node, MaterialManager materialManager) {
         Geometry geometry = node.getGeometry();
         if (geometry != null) {
-            // Initialize child node materials map if needed
             if (mChildNodeOriginalMaterials == null) {
                 mChildNodeOriginalMaterials = new java.util.HashMap<>();
             }
-
-            // Store original materials for this child node on first call
-            java.util.ArrayList<Material> originalMaterials;
-            if (!mChildNodeOriginalMaterials.containsKey(node)) {
+            // Store original materials for this child node on first call (skinning
+            // modifiers, textures and all), and merge from them every time after.
+            java.util.ArrayList<Material> originalMaterials = mChildNodeOriginalMaterials.get(node);
+            if (originalMaterials == null) {
                 List<Material> currentMaterials = geometry.getMaterials();
                 if (currentMaterials != null && !currentMaterials.isEmpty()) {
-                    // Save a copy of the original materials (with skinning modifiers, textures, etc.)
                     originalMaterials = new java.util.ArrayList<>(currentMaterials);
                     mChildNodeOriginalMaterials.put(node, originalMaterials);
-                    Log.d(TAG, "Stored " + originalMaterials.size() + " original materials for child node");
-                } else {
-                    return; // No materials to work with
                 }
-            } else {
-                // Use the stored original materials as baseline
-                originalMaterials = mChildNodeOriginalMaterials.get(node);
-                Log.d(TAG, "Using " + originalMaterials.size() + " stored original materials for child node");
             }
-
-            if (originalMaterials != null && !originalMaterials.isEmpty()) {
-                MaterialManager materialManager = getReactContext().getNativeModule(MaterialManager.class);
-
-                for (String shaderMaterialName : mShaderOverrides) {
-                    Material shaderMaterial = materialManager.getMaterial(shaderMaterialName);
-                    if (shaderMaterial == null) {
-                        continue;
-                    }
-
-                    java.util.ArrayList<Material> clonedMaterialsList =
-                        mShaderOverrideMap.get(shaderMaterialName);
-                    if (clonedMaterialsList == null) {
-                        clonedMaterialsList = new java.util.ArrayList<>();
-                        mShaderOverrideMap.put(shaderMaterialName, clonedMaterialsList);
-                    }
-
-                    MaterialManager.MaterialWrapper shaderWrapper =
-                            materialManager.getMaterialWrapper(shaderMaterialName);
-
-                    java.util.ArrayList<Material> mergedMaterials = new java.util.ArrayList<>();
-                    for (Material originalMat : originalMaterials) {
-                        Material mergedMat = new Material(originalMat);
-                        copyShaderModifiersAndUniforms(shaderMaterial, mergedMat,
-                                shaderWrapper != null ? shaderWrapper.getMaterialSource() : null);
-                        mergedMaterials.add(mergedMat);
-                        clonedMaterialsList.add(mergedMat);
-                    }
-
-                    geometry.setMaterials(mergedMaterials);
-
-                    // Force geometry substrate to reset
-                    geometry.updateSubstrate();
-                }
+            if (originalMaterials != null) {
+                geometry.setMaterials(mergeOverridesInto(originalMaterials, materialManager));
+                geometry.updateSubstrate();
             }
         }
 
-        // Recurse to children
         for (Node child : node.getChildNodes()) {
-            applyShaderOverridesToNode(child);
+            applyShaderOverridesToNode(child, materialManager);
         }
     }
 
@@ -1427,8 +1397,7 @@ public class VRTNode extends VRTComponent {
         // Update all nodes that have shader overrides with this material
         for (WeakReference<VRTNode> nodeRef : sShaderOverrideNodesRegistry.values()) {
             VRTNode node = nodeRef.get();
-            if (node != null && node.mShaderOverrides != null &&
-                node.mShaderOverrides.contains(materialName)) {
+            if (node != null && node.usesOverrideMaterial(materialName)) {
                 node.updateShaderOverrideUniformsForMaterial(materialName);
             }
         }
@@ -1448,10 +1417,15 @@ public class VRTNode extends VRTComponent {
         // Only apply throttle if the last update actually succeeded
         if (lastUpdate != null && Boolean.TRUE.equals(lastSuccess) &&
             (currentTime - lastUpdate) < UNIFORM_UPDATE_THROTTLE_MS) {
-            // Skip this update - too soon since last successful update
+            // Too soon since the last update reached the clones. The value is kept and sent
+            // when the window ends, so the last value of an animation (a blend reaching 1)
+            // is never the one dropped; values in between are coalesced.
             if (DEBUG_SHADER_UNIFORM) { Log.d(TAG, "THROTTLED: " + materialName + "." + uniformName + " (last update " + (currentTime - lastUpdate) + "ms ago)"); }
+            deferUniformUpdate(throttleKey, UNIFORM_UPDATE_THROTTLE_MS - (currentTime - lastUpdate),
+                    materialName, uniformName, uniformType, value);
             return;
         }
+        sPendingUniformUpdates.remove(throttleKey);
 
         if (DEBUG_SHADER_UNIFORM) { Log.d(TAG, "updateShaderOverrideUniform: " + materialName + "." + uniformName + " = " + value + " (lastSuccess=" + lastSuccess + ")"); }
 
@@ -1471,10 +1445,7 @@ public class VRTNode extends VRTComponent {
 
             totalNodesInRegistry++;
 
-            if (node.mShaderOverrides == null || !node.mShaderOverrides.contains(materialName)) {
-                if (node.mShaderOverrides != null) {
-                    if (DEBUG_SHADER_UNIFORM) { Log.d(TAG, "  Node has overrides " + node.mShaderOverrides + " but not " + materialName); }
-                }
+            if (!node.usesOverrideMaterial(materialName)) {
                 continue;
             }
 
@@ -1522,6 +1493,30 @@ public class VRTNode extends VRTComponent {
             if (DEBUG_SHADER_UNIFORM) { Log.d(TAG, "NO materials found for " + materialName + "." + uniformName +
                   " (registry=" + totalNodesInRegistry + ", withMaterial=" + totalNodesWithMaterial + ")"); }
         }
+    }
+
+    // Sends the latest throttled value once the throttle window has passed. It runs on the
+    // looper of the thread that called (the native modules thread for a ReactMethod), so the
+    // throttle maps are only ever touched from that one thread.
+    private static void deferUniformUpdate(String throttleKey, long waitMs, String materialName,
+                                           String uniformName, String uniformType, Object value) {
+        boolean scheduled = sPendingUniformUpdates.containsKey(throttleKey);
+        sPendingUniformUpdates.put(throttleKey, new Object[]{materialName, uniformName, uniformType, value});
+        if (scheduled) {
+            return;
+        }
+        Looper looper = Looper.myLooper();
+        if (looper == null) {
+            sPendingUniformUpdates.remove(throttleKey);
+            return;
+        }
+        new Handler(looper).postDelayed(() -> {
+            Object[] pending = sPendingUniformUpdates.remove(throttleKey);
+            if (pending != null) {
+                updateShaderOverrideUniform((String) pending[0], (String) pending[1],
+                        (String) pending[2], pending[3]);
+            }
+        }, Math.max(1, waitMs));
     }
 
     public void setViroContext(ViroContext context) {

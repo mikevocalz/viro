@@ -726,6 +726,7 @@ static void VRTMergeAuthoredMaterialProperties(const std::shared_ptr<VROMaterial
         }
 
         VROShaderEntryPoint entryPoint = [self convertEntryPoint:entryPointName];
+        modifierCode = VRTShaderModifierCode(entryPointName, modifierCode);
         NSArray *lines = [modifierCode componentsSeparatedByString:@"\n"];
         std::vector<std::string> linesVec;
         for (NSString *line in lines) {
@@ -904,30 +905,37 @@ static void VRTMergeAuthoredMaterialProperties(const std::shared_ptr<VROMaterial
 
 - (void)setShaderOverrides:(NSArray<NSString *> *)shaderOverrides {
     _shaderOverrides = shaderOverrides;
+    [self refreshMaterialMerges];
+}
 
-    // If clearing shader overrides, unregister from global registry
-    if (!shaderOverrides || shaderOverrides.count == 0) {
-        [shaderOverrideNodesRegistry removeObject:self];
-        [self.shaderOverrideMap removeAllObjects];
+- (void)setMaterialOverrides:(NSDictionary *)materialOverrides {
+    _materialOverrides = materialOverrides;
+    [self refreshMaterialMerges];
+}
 
-        // Restore original embedded materials when removing all shader overrides
-        if (!_originalEmbeddedMaterials.empty() && self.node) {
-            std::shared_ptr<VROGeometry> geometry = self.node->getGeometry();
-            if (geometry) {
-                geometry->setMaterials(_originalEmbeddedMaterials);
-                geometry->updateSubstrate();
-            }
-            // Clear stored materials
-            _originalEmbeddedMaterials.clear();
-        }
-
-        // Restore original materials for all child nodes
-        if (!_childNodeOriginalMaterials.empty() && self.node) {
-            [self restoreChildNodeMaterials:self.node];
-            _childNodeOriginalMaterials.clear();
-        }
-    } else {
+// Re-merges after either override prop changes, or puts the model's own materials back
+// once neither names anything.
+- (void)refreshMaterialMerges {
+    if ([self hasMaterialMerges]) {
         [self applyShaderOverrides];
+        return;
+    }
+
+    [shaderOverrideNodesRegistry removeObject:self];
+    [self.shaderOverrideMap removeAllObjects];
+
+    if (!_originalEmbeddedMaterials.empty() && self.node) {
+        std::shared_ptr<VROGeometry> geometry = self.node->getGeometry();
+        if (geometry) {
+            geometry->setMaterials(_originalEmbeddedMaterials);
+            geometry->updateSubstrate();
+        }
+        _originalEmbeddedMaterials.clear();
+    }
+
+    if (!_childNodeOriginalMaterials.empty() && self.node) {
+        [self restoreChildNodeMaterials:self.node];
+        _childNodeOriginalMaterials.clear();
     }
 }
 
@@ -1016,257 +1024,174 @@ static void VRTMergeAuthoredMaterialProperties(const std::shared_ptr<VROMaterial
     }
 }
 
-// Merges the override materials onto the geometry's own materials rather than replacing
-// them, which is what keeps a GLB's embedded textures and its skinning modifier, the
-// loader having hung that modifier on the material being preserved.
+// The registered material names that merge into one of the model's own materials:
+// the last registered shaderOverrides name (each one used to replace the merge the
+// one before it made, so the last won), then whatever materialOverrides lists under
+// that material's name in the model file.
+- (NSArray<NSString *> *)overrideNamesForMaterial:(const std::shared_ptr<VROMaterial> &)material
+                                  materialManager:(VRTMaterialManager *)materialManager {
+    NSMutableArray<NSString *> *names = [[NSMutableArray alloc] init];
+    for (NSString *name in [self.shaderOverrides reverseObjectEnumerator]) {
+        if ([materialManager getMaterialByName:name]) {
+            [names addObject:name];
+            break;
+        }
+    }
+    if (self.materialOverrides.count > 0) {
+        NSString *modelName = [NSString stringWithUTF8String:material->getName().c_str()];
+        id entry = modelName ? self.materialOverrides[modelName] : nil;
+        if ([entry isKindOfClass:[NSString class]]) {
+            [names addObject:entry];
+        } else if ([entry isKindOfClass:[NSArray class]]) {
+            for (id name in (NSArray *)entry) {
+                if ([name isKindOfClass:[NSString class]]) {
+                    [names addObject:name];
+                }
+            }
+        }
+    }
+    return names;
+}
+
+// Builds what one geometry draws from its own materials. A material no override names
+// is passed through as it is; the others are copied once and every override that names
+// them merges into the copy, which is what keeps a GLB's embedded textures and its
+// skinning modifier (the loader hangs that modifier on the material being copied).
+// Each copy is recorded under each override's name so ViroMaterials.updateShaderUniform
+// reaches it.
+- (std::vector<std::shared_ptr<VROMaterial>>)mergeOverridesInto:(const std::vector<std::shared_ptr<VROMaterial>> &)originals
+                                                materialManager:(VRTMaterialManager *)materialManager {
+    std::vector<std::shared_ptr<VROMaterial>> merged;
+    merged.reserve(originals.size());
+    for (const auto &originalMat : originals) {
+        NSArray<NSString *> *names = [self overrideNamesForMaterial:originalMat materialManager:materialManager];
+        if (names.count == 0) {
+            merged.push_back(originalMat);
+            continue;
+        }
+
+        std::shared_ptr<VROMaterial> mergedMat = std::make_shared<VROMaterial>(originalMat);
+        // Lets the modifiers be copied here, synchronously, as Android does.
+        mergedMat->setThreadRestrictionEnabled(false);
+        for (NSString *name in names) {
+            std::shared_ptr<VROMaterial> overrideMat = [materialManager getMaterialByName:name];
+            if (!overrideMat) {
+                RCTLogError(@"Unknown Shader Material: \"%@\"", name);
+                continue;
+            }
+            // Only the lighting model comes across unconditionally, an override being
+            // asked for its model above all else. Everything else is copied only where
+            // the author named it, which is what keeps a glTF material's own cull mode
+            // and its MASK cutout when nobody asked for either.
+            mergedMat->setLightingModel(overrideMat->getLightingModel());
+            VRTMergeAuthoredMaterialProperties(mergedMat, overrideMat, materialManager.materials[name]);
+
+            // The copy keeps the original's modifiers (skinning among them); there is no
+            // accumulation because every merge starts again from the stored originals.
+            for (const auto &modifier : overrideMat->getShaderModifiers()) {
+                mergedMat->addShaderModifier(modifier);
+            }
+            for (const auto &uniform : overrideMat->getShaderUniformFloats()) {
+                mergedMat->setShaderUniform(uniform.first, uniform.second);
+            }
+            for (const auto &uniform : overrideMat->getShaderUniformVec3s()) {
+                mergedMat->setShaderUniform(uniform.first, uniform.second);
+            }
+            for (const auto &uniform : overrideMat->getShaderUniformVec4s()) {
+                mergedMat->setShaderUniform(uniform.first, uniform.second);
+            }
+            for (const auto &uniform : overrideMat->getShaderUniformMat4s()) {
+                mergedMat->setShaderUniform(uniform.first, uniform.second);
+            }
+            for (const auto &uniform : overrideMat->getShaderUniformTextures()) {
+                mergedMat->setShaderUniform(uniform.first, uniform.second);
+            }
+
+            NSMutableArray *tracked = self.shaderOverrideMap[name];
+            if (!tracked) {
+                tracked = [[NSMutableArray alloc] init];
+                self.shaderOverrideMap[name] = tracked;
+            }
+            [tracked addObject:[NSValue valueWithPointer:mergedMat.get()]];
+        }
+        mergedMat->setThreadRestrictionEnabled(true);
+        merged.push_back(mergedMat);
+    }
+    return merged;
+}
+
+- (BOOL)hasMaterialMerges {
+    return self.shaderOverrides.count > 0 || self.materialOverrides.count > 0;
+}
+
 - (void)applyShaderOverridesRecursive:(BOOL)recursive {
-    if (!self.node || !self.shaderOverrides) {
+    if (!self.node || ![self hasMaterialMerges]) {
         return;
     }
 
-    // Clear existing tracking
+    // Rebuilt from scratch below.
     [self.shaderOverrideMap removeAllObjects];
+    VRTMaterialManager *materialManager = [self.bridge moduleForClass:[VRTMaterialManager class]];
 
     std::shared_ptr<VROGeometry> geometry = self.node->getGeometry();
 
     // For 3D models (GLB/FBX/VRX), geometry is often on child nodes, not the root
     // So we need to proceed with recursive application even if root has no geometry
     if (geometry) {
-        // Get materials from geometry
         std::vector<std::shared_ptr<VROMaterial>> currentMaterials = geometry->getMaterials();
-
-        // Check if we have materials to work with
         if (currentMaterials.empty()) {
             // Model hasn't loaded yet or has no materials, skip for now
             return;
         }
 
-        // Store original embedded materials on first call (only if non-empty!)
-        // For VRX/FBX with async textures, we'll update this when textures finish loading
+        // Store original embedded materials on first call. For VRX/FBX with async
+        // textures, replace them once the current materials have textures and the
+        // stored ones do not.
         if (_originalEmbeddedMaterials.empty()) {
             _originalEmbeddedMaterials = currentMaterials;
         } else {
-            // Check if we should UPDATE stored materials (for VRX with async textures)
-            // If current materials have textures but stored ones don't, update
-            bool currentHasTextures = false;
-            bool storedHasTextures = false;
-
-            for (const auto &mat : currentMaterials) {
-                if (mat->getDiffuse().getTexture() != nullptr ||
-                    mat->getRoughness().getTexture() != nullptr ||
-                    mat->getMetalness().getTexture() != nullptr) {
-                    currentHasTextures = true;
-                    break;
+            auto hasTextures = [](const std::vector<std::shared_ptr<VROMaterial>> &materials) {
+                for (const auto &mat : materials) {
+                    if (mat->getDiffuse().getTexture() != nullptr ||
+                        mat->getRoughness().getTexture() != nullptr ||
+                        mat->getMetalness().getTexture() != nullptr) {
+                        return true;
+                    }
                 }
-            }
-
-            for (const auto &mat : _originalEmbeddedMaterials) {
-                if (mat->getDiffuse().getTexture() != nullptr ||
-                    mat->getRoughness().getTexture() != nullptr ||
-                    mat->getMetalness().getTexture() != nullptr) {
-                    storedHasTextures = true;
-                    break;
-                }
-            }
-
-            if (currentHasTextures && !storedHasTextures) {
+                return false;
+            };
+            if (hasTextures(currentMaterials) && !hasTextures(_originalEmbeddedMaterials)) {
                 _originalEmbeddedMaterials = currentMaterials;
             }
         }
 
-        // Always use the stored original embedded materials as the baseline
-        std::vector<std::shared_ptr<VROMaterial>> originalMaterials = _originalEmbeddedMaterials;
-
-        VRTMaterialManager *materialManager = [self.bridge moduleForClass:[VRTMaterialManager class]];
-
-        // For each shader override material, extract shader modifiers and uniforms
-        for (NSString *shaderMaterialName in self.shaderOverrides) {
-            std::shared_ptr<VROMaterial> shaderMaterial = [materialManager getMaterialByName:shaderMaterialName];
-            if (!shaderMaterial) {
-                RCTLogError(@"Unknown Shader Material: \"%@\"", shaderMaterialName);
-                continue;
-            }
-
-            // Track cloned materials for this shader override
-            NSMutableArray *clonedMaterialsArray = [[NSMutableArray alloc] init];
-
-            // Clone original materials and merge shader modifiers
-            std::vector<std::shared_ptr<VROMaterial>> mergedMaterials;
-            for (const auto &originalMat : originalMaterials) {
-                // Create a new material copying the original (preserves textures)
-                std::shared_ptr<VROMaterial> mergedMat = std::make_shared<VROMaterial>(originalMat);
-
-                // Only the lighting model comes across unconditionally, an override being
-                // asked for its model above all else. Everything else is copied below and
-                // only where the author named it, which is what keeps a glTF material's own
-                // cull mode and its MASK cutout when nobody asked for either.
-                mergedMat->setLightingModel(shaderMaterial->getLightingModel());
-
-
-                // NOTE: We DON'T clear existing shader modifiers because:
-                // 1. We always start from a fresh copy of original materials (which have skinning modifiers)
-                // 2. Clearing would remove critical system modifiers like skinning
-                // 3. No accumulation occurs since each shader change starts from stored originals
-                // mergedMat->removeAllShaderModifiers(); // ← REMOVED to preserve skinning modifiers
-
-                // CRITICAL: Disable thread restrictions temporarily (like Android does)
-                // This allows shader modifiers to be copied synchronously during material setup
-                mergedMat->setThreadRestrictionEnabled(false);
-
-                VRTMergeAuthoredMaterialProperties(mergedMat, shaderMaterial,
-                                                   materialManager.materials[shaderMaterialName]);
-
-                // Copy shader modifiers from shader material to merged material
-                for (const auto &modifier : shaderMaterial->getShaderModifiers()) {
-                    mergedMat->addShaderModifier(modifier);
-                }
-
-                // Copy shader uniforms (floats)
-                for (const auto &uniform : shaderMaterial->getShaderUniformFloats()) {
-                    mergedMat->setShaderUniform(uniform.first, uniform.second);
-                }
-                // Copy shader uniforms (vec3)
-                for (const auto &uniform : shaderMaterial->getShaderUniformVec3s()) {
-                    mergedMat->setShaderUniform(uniform.first, uniform.second);
-                }
-                // Copy shader uniforms (vec4)
-                for (const auto &uniform : shaderMaterial->getShaderUniformVec4s()) {
-                    mergedMat->setShaderUniform(uniform.first, uniform.second);
-                }
-                // Copy shader uniforms (mat4)
-                for (const auto &uniform : shaderMaterial->getShaderUniformMat4s()) {
-                    mergedMat->setShaderUniform(uniform.first, uniform.second);
-                }
-                // Copy shader uniform textures (like Android does)
-                for (const auto &uniform : shaderMaterial->getShaderUniformTextures()) {
-                    mergedMat->setShaderUniform(uniform.first, uniform.second);
-                }
-
-                // Re-enable thread restrictions
-                mergedMat->setThreadRestrictionEnabled(true);
-
-                mergedMaterials.push_back(mergedMat);
-
-                // Store pointer to track for uniform updates
-                [clonedMaterialsArray addObject:[NSValue valueWithPointer:mergedMat.get()]];
-            }
-
-            // Store in map for later uniform updates
-            self.shaderOverrideMap[shaderMaterialName] = clonedMaterialsArray;
-
-            // Apply merged materials to geometry
-            geometry->setMaterials(mergedMaterials);
-        }
-
-        // Force geometry substrate to reset after shader override materials are applied
+        geometry->setMaterials([self mergeOverridesInto:_originalEmbeddedMaterials materialManager:materialManager]);
         geometry->updateSubstrate();
     }
 
-    // Recursively apply to child nodes if requested (for 3D models with nested geometries)
-    // This is CRITICAL for GLB/VRX models where geometry is on child nodes
+    // Recursively apply to child nodes (GLB/VRX models keep their geometry there)
     if (recursive) {
-        VRTMaterialManager *materialManager = [self.bridge moduleForClass:[VRTMaterialManager class]];
-
         std::function<void(std::shared_ptr<VRONode>)> applyToChildren = [&](std::shared_ptr<VRONode> node) {
             for (std::shared_ptr<VRONode> child : node->getChildNodes()) {
                 std::shared_ptr<VROGeometry> childGeometry = child->getGeometry();
                 if (childGeometry) {
-                    // Store original materials for this child node on first call
-                    std::vector<std::shared_ptr<VROMaterial>> childOriginalMaterials;
-                    VRONode* childPtr = child.get();
-
-                    if (_childNodeOriginalMaterials.find(childPtr) == _childNodeOriginalMaterials.end()) {
-                        // First time - save original materials (with skinning modifiers, textures, etc.)
-                        childOriginalMaterials = childGeometry->getMaterials();
-                        if (!childOriginalMaterials.empty()) {
-                            _childNodeOriginalMaterials[childPtr] = childOriginalMaterials;
+                    VRONode *childPtr = child.get();
+                    auto stored = _childNodeOriginalMaterials.find(childPtr);
+                    if (stored == _childNodeOriginalMaterials.end()) {
+                        // First time: save the originals (skinning modifiers, textures and all)
+                        std::vector<std::shared_ptr<VROMaterial>> originals = childGeometry->getMaterials();
+                        if (!originals.empty()) {
+                            stored = _childNodeOriginalMaterials.emplace(childPtr, originals).first;
                         }
-                    } else {
-                        // Use stored original materials as baseline
-                        childOriginalMaterials = _childNodeOriginalMaterials[childPtr];
                     }
-
-                    if (!childOriginalMaterials.empty()) {
-                        // Apply shader overrides to child materials
-                        for (NSString *shaderMaterialName in self.shaderOverrides) {
-                            std::shared_ptr<VROMaterial> shaderMaterial = [materialManager getMaterialByName:shaderMaterialName];
-                            if (!shaderMaterial) {
-                                continue;
-                            }
-
-                            // Get or create tracking array for this shader material
-                            NSMutableArray *clonedMaterialsArray = self.shaderOverrideMap[shaderMaterialName];
-                            if (!clonedMaterialsArray) {
-                                clonedMaterialsArray = [[NSMutableArray alloc] init];
-                                self.shaderOverrideMap[shaderMaterialName] = clonedMaterialsArray;
-                            }
-                            // NOTE: Do NOT clear the array here - we need to accumulate materials from ALL child nodes
-                            // The array is cleared once at the start of applyShaderOverridesRecursive (line 852)
-
-                            std::vector<std::shared_ptr<VROMaterial>> mergedChildMaterials;
-
-                            for (const auto &originalMat : childOriginalMaterials) {
-                                std::shared_ptr<VROMaterial> mergedMat = std::make_shared<VROMaterial>(originalMat);
-
-                                // Only the lighting model comes across unconditionally, an
-                                // override being asked for its model above all else. Everything
-                                // else is copied below and only where the author named it.
-                                mergedMat->setLightingModel(shaderMaterial->getLightingModel());
-
-                                // NOTE: We DON'T clear existing shader modifiers because:
-                                // 1. We always start from a fresh copy of original materials (which have skinning modifiers)
-                                // 2. Clearing would remove critical system modifiers like skinning
-                                // 3. No accumulation occurs since each shader change starts from stored originals
-                                // mergedMat->removeAllShaderModifiers(); // ← REMOVED to preserve skinning modifiers
-
-                                // Disable thread restrictions (like Android)
-                                mergedMat->setThreadRestrictionEnabled(false);
-
-                                VRTMergeAuthoredMaterialProperties(mergedMat, shaderMaterial,
-                                                                   materialManager.materials[shaderMaterialName]);
-
-                                // Copy shader modifiers
-                                for (const auto &modifier : shaderMaterial->getShaderModifiers()) {
-                                    mergedMat->addShaderModifier(modifier);
-                                }
-
-                                // Copy all uniforms
-                                for (const auto &uniform : shaderMaterial->getShaderUniformFloats()) {
-                                    mergedMat->setShaderUniform(uniform.first, uniform.second);
-                                }
-                                for (const auto &uniform : shaderMaterial->getShaderUniformVec3s()) {
-                                    mergedMat->setShaderUniform(uniform.first, uniform.second);
-                                }
-                                for (const auto &uniform : shaderMaterial->getShaderUniformVec4s()) {
-                                    mergedMat->setShaderUniform(uniform.first, uniform.second);
-                                }
-                                for (const auto &uniform : shaderMaterial->getShaderUniformMat4s()) {
-                                    mergedMat->setShaderUniform(uniform.first, uniform.second);
-                                }
-                                for (const auto &uniform : shaderMaterial->getShaderUniformTextures()) {
-                                    mergedMat->setShaderUniform(uniform.first, uniform.second);
-                                }
-
-                                // Re-enable thread restrictions
-                                mergedMat->setThreadRestrictionEnabled(true);
-
-                                mergedChildMaterials.push_back(mergedMat);
-
-                                // Track this cloned material for uniform updates
-                                [clonedMaterialsArray addObject:[NSValue valueWithPointer:mergedMat.get()]];
-                            }
-
-                            childGeometry->setMaterials(mergedChildMaterials);
-                            // Force geometry substrate to reset
-                            childGeometry->updateSubstrate();
-                        }
+                    if (stored != _childNodeOriginalMaterials.end()) {
+                        childGeometry->setMaterials([self mergeOverridesInto:stored->second materialManager:materialManager]);
+                        childGeometry->updateSubstrate();
                     }
                 }
-                // Recurse to grandchildren
                 applyToChildren(child);
             }
         };
-
         applyToChildren(self.node);
     }
 

@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## v3.3.0-moyo.5 — surface modifiers reach PBR lighting
+
+### Fixed
+
+- **A surface shader modifier now changes what a PBR material looks like (iOS and Android).** The renderer injects custom surface modifiers after its own `pbr_surface` modifier, and that modifier has already copied `_surface.diffuse_color` into `albedo` and `F0` by the time a custom one runs. A surface modifier that recoloured a PBR material, such as a cloth blend merged through `materialOverrides`, therefore changed nothing the lighting read. The bridges now append four preprocessor lines to every surface modifier registered from JS (`VRTShaderModifierCode` in `VRTMaterialManager.mm`, `ShaderModifierCode` on Android). They define `albedo` and `F0` as expressions over `_surface.diffuse_color` and `_surface.metalness`, so the PBR lighting and ambient code injected after the surface body reads the surface as the modifier left it. The macros only expand where lighting code names them. Blinn, Lambert, Phong and Constant shaders, which never name them, compile as before, including the Adreno constant shaders that have no `metalness` field. The renderer is unchanged.
+
+### Documented
+
+- `materialOverrides`: on entry to a merged surface modifier, `_surface.diffuse_color` already holds the model material's base colour times its own diffuse texture. The merged copy keeps that texture, so a blend can fade from the model's own look to a new texture without a separate sampler.
+
+### Changed
+
+- iOS `ViroReact.xcframework` (both slices) and the Android bridge AAR are rebuilt from these sources. `ShaderModifierCodeTest` covers the Android helper. ViroKit, the Android renderer and visionOS binaries are unchanged from 3.3.0-moyo.3.
+
+## v3.3.0-moyo.4 — materialOverrides: one glTF material at a time
+
+### Added
+
+- **`Viro3DObject` `materialOverrides` (iOS and Android).** A map from a material name in the model file (glTF `materials[].name`) to a material registered with `ViroMaterials.createMaterials`, or a list of them. The registered material merges into that one material the way `shaderOverrides` merges into all of them: shader modifiers, uniforms, the lighting model, and the properties its definition names. The rest of the model keeps what it was authored with, so a sofa's `Upholstery` can take a new cloth while its `Oak` legs stay oak. Before this, `materials` replaced the root geometry's material and `shaderOverrides` reached every mesh, so a shader that blends two textures recoloured the whole piece. `ViroMaterials.updateShaderUniform` reaches the merged copies, which is how a blend factor animates on the one material. The glTF loader already named each `VROMaterial` after its glTF material, and the copy keeps the name, so the renderer needed no change. The Viro Web Renderer has no per-material merge yet; `Viro3DObject.web` warns once and ignores the prop.
+
+### Changed
+
+- iOS (`VRTNode.mm`) and Android (`VRTNode.java`) build each geometry's materials in one pass: a material no override names is passed through untouched, and a named one is copied once and every override that applies merges into the copy. With several `shaderOverrides` names the last registered one still wins, as before.
+- Android: a shader uniform update that falls inside the 30 ms throttle window is now sent when the window ends instead of being dropped. The last value of an animation (a blend reaching 1) used to be lost when it came less than 30 ms after the one before.
+- `materialOverrides` parsing on Android lives in `MaterialOverrides.parse` and has a JVM test (`MaterialOverridesTest`); `__test__/materialOverrides.test.tsx` checks the prop reaches the native view and both view managers declare it.
+- iOS `ViroReact.xcframework` (both slices) and the Android bridge AAR are rebuilt from these sources. ViroKit, the Android renderer and visionOS binaries are unchanged from 3.3.0-moyo.3.
+
 ## v3.3.0-moyo.3 — Quest hand joints reach JS
 
 ### Fixed
