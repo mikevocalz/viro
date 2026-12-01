@@ -726,6 +726,7 @@ static void VRTMergeAuthoredMaterialProperties(const std::shared_ptr<VROMaterial
         }
 
         VROShaderEntryPoint entryPoint = [self convertEntryPoint:entryPointName];
+        modifierCode = VRTShaderModifierCode(entryPointName, modifierCode);
         NSArray *lines = [modifierCode componentsSeparatedByString:@"\n"];
         std::vector<std::string> linesVec;
         for (NSString *line in lines) {

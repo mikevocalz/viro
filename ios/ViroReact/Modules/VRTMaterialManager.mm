@@ -524,6 +524,7 @@ RCT_EXPORT_METHOD(updateShaderUniform:(NSString *)materialName
                     }
 
                     VROShaderEntryPoint entryPoint = [self convertEntryPoint:entryPointName];
+                    modifierCode = VRTShaderModifierCode(entryPointName, modifierCode);
                     NSArray *lines = [modifierCode componentsSeparatedByString:@"\n"];
                     std::vector<std::string> linesVec;
                     for (NSString *line in lines) {
@@ -696,6 +697,17 @@ RCT_EXPORT_METHOD(updateShaderUniform:(NSString *)materialName
     }
     //return default if nothing else matches
     return VROLightingModel::Blinn;
+}
+
+NSString *VRTShaderModifierCode(NSString *entryPointName, NSString *code) {
+    if (!code || [@"surface" caseInsensitiveCompare:entryPointName] != NSOrderedSame) {
+        return code;
+    }
+    return [code stringByAppendingString:@"\n"
+            "#ifndef albedo\n"
+            "#define albedo (_surface.diffuse_color.xyz)\n"
+            "#define F0 (mix(vec3(0.04), _surface.diffuse_color.xyz, _surface.metalness))\n"
+            "#endif\n"];
 }
 
 - (VROShaderEntryPoint)convertEntryPoint:(NSString *)name {

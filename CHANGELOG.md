@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## v3.3.0-moyo.5 — surface modifiers reach PBR lighting
+
+### Fixed
+
+- **A surface shader modifier now changes what a PBR material looks like (iOS and Android).** The renderer injects custom surface modifiers after its own `pbr_surface` modifier, and that modifier has already copied `_surface.diffuse_color` into `albedo` and `F0` by the time a custom one runs. A surface modifier that recoloured a PBR material, such as a cloth blend merged through `materialOverrides`, therefore changed nothing the lighting read. The bridges now append four preprocessor lines to every surface modifier registered from JS (`VRTShaderModifierCode` in `VRTMaterialManager.mm`, `ShaderModifierCode` on Android). They define `albedo` and `F0` as expressions over `_surface.diffuse_color` and `_surface.metalness`, so the PBR lighting and ambient code injected after the surface body reads the surface as the modifier left it. The macros only expand where lighting code names them. Blinn, Lambert, Phong and Constant shaders, which never name them, compile as before, including the Adreno constant shaders that have no `metalness` field. The renderer is unchanged.
+
+### Documented
+
+- `materialOverrides`: on entry to a merged surface modifier, `_surface.diffuse_color` already holds the model material's base colour times its own diffuse texture. The merged copy keeps that texture, so a blend can fade from the model's own look to a new texture without a separate sampler.
+
+### Changed
+
+- iOS `ViroReact.xcframework` (both slices) and the Android bridge AAR are rebuilt from these sources. `ShaderModifierCodeTest` covers the Android helper. ViroKit, the Android renderer and visionOS binaries are unchanged from 3.3.0-moyo.3.
+
 ## v3.3.0-moyo.4 — materialOverrides: one glTF material at a time
 
 ### Added

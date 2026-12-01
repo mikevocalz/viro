@@ -619,6 +619,7 @@ public class MaterialManager extends ReactContextBaseJavaModule {
             }
 
             if (modifierCode != null && modifierCode.length() > 0) {
+                modifierCode = ShaderModifierCode.forEntryPoint(entryPointName, modifierCode);
                 Log.d("VRTMaterialManager", "Calling material.addShaderModifier for entry point: " + entryPointName);
                 material.addShaderModifier(entryPointName, modifierCode, varyings, requiresSceneDepth, requiresCameraTexture);
                 Log.d("VRTMaterialManager", "Successfully added shader modifier");

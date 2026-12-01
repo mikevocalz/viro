@@ -1,1 +1,1 @@
-export const VIRO_VERSION = "3.3.0-moyo.4";
+export const VIRO_VERSION = "3.3.0-moyo.5";

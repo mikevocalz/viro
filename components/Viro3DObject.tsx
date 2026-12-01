@@ -57,6 +57,12 @@ type Props = {
    * `ViroMaterials.updateShaderUniform` reaches the merged copies, which is how a
    * uniform such as a blend factor animates on that one material.
    *
+   * A surface modifier in the merged material starts from the model material's own
+   * look: on entry `_surface.diffuse_color` is its base colour times its own diffuse
+   * texture, so a blend can fade from that to a new texture. Whatever the modifier
+   * leaves in `_surface.diffuse_color` and `_surface.metalness` is what PBR lighting
+   * uses (the bridge appends `albedo` and `F0` macros to every surface modifier).
+   *
    * iOS and Android. The Viro Web Renderer does not support it yet and warns once.
    *
    * Example:

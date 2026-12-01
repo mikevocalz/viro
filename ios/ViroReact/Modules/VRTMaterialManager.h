@@ -31,6 +31,18 @@
 #import <React/RCTBridge.h>
 #import "VRTMaterialChangedDelegate.h"
 
+/*
+ Returns the code of a shader modifier registered from JS, ready for the renderer.
+ A surface modifier gets the PBR inputs appended: the renderer injects custom surface
+ modifiers after the built-in pbr_surface modifier, which has already copied
+ _surface.diffuse_color into albedo and F0, so without this a surface modifier that
+ recolours a PBR material changes nothing the lighting reads. The appended macros
+ make the lighting code that follows read albedo and F0 from the surface as it stands.
+ They expand only where lighting code names them, so shaders without PBR are unchanged.
+ Every other entry point is returned as it is.
+ */
+FOUNDATION_EXPORT NSString *VRTShaderModifierCode(NSString *entryPointName, NSString *code);
+
 
 @interface VRTMaterialManager : NSObject <RCTBridgeModule>
 
