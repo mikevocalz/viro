@@ -61,6 +61,9 @@ extern const int k2DPointsPerSpatialUnit;
 // Rendering properties
 @property (nonatomic, copy, nullable) NSArray<NSString *> *materials;
 @property (nonatomic, copy, nullable) NSArray<NSString *> *shaderOverrides;
+// Model material name (glTF `materials[].name`) to a registered material name, or an
+// array of them, merged into that material only.
+@property (nonatomic, copy, nullable) NSDictionary *materialOverrides;
 @property (nonatomic, copy, nullable) NSArray<NSNumber *> *position;
 @property (nonatomic, copy, nullable) NSArray<NSNumber *> *rotation;
 @property (nonatomic, copy, nullable) NSArray<NSNumber *> *scale;
@@ -149,6 +152,9 @@ extern const int k2DPointsPerSpatialUnit;
 // Apply shader overrides to existing materials without replacing textures.
 // Clones materials and merges shader modifiers. Used for 3D models.
 - (void)applyShaderOverridesRecursive:(BOOL)recursive;
+
+// YES while shaderOverrides or materialOverrides names anything to merge.
+- (BOOL)hasMaterialMerges;
 
 // VROEventDelegateProtocol
 - (void) onHover:(int)source node:(std::shared_ptr<VRONode>)node isHovering:(bool)isHovering hoverLocation:(std::vector<float>)location;

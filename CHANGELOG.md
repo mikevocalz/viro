@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## v3.3.0-moyo.4 — materialOverrides: one glTF material at a time
+
+### Added
+
+- **`Viro3DObject` `materialOverrides` (iOS and Android).** A map from a material name in the model file (glTF `materials[].name`) to a material registered with `ViroMaterials.createMaterials`, or a list of them. The registered material merges into that one material the way `shaderOverrides` merges into all of them: shader modifiers, uniforms, the lighting model, and the properties its definition names. The rest of the model keeps what it was authored with, so a sofa's `Upholstery` can take a new cloth while its `Oak` legs stay oak. Before this, `materials` replaced the root geometry's material and `shaderOverrides` reached every mesh, so a shader that blends two textures recoloured the whole piece. `ViroMaterials.updateShaderUniform` reaches the merged copies, which is how a blend factor animates on the one material. The glTF loader already named each `VROMaterial` after its glTF material, and the copy keeps the name, so the renderer needed no change. The Viro Web Renderer has no per-material merge yet; `Viro3DObject.web` warns once and ignores the prop.
+
+### Changed
+
+- iOS (`VRTNode.mm`) and Android (`VRTNode.java`) build each geometry's materials in one pass: a material no override names is passed through untouched, and a named one is copied once and every override that applies merges into the copy. With several `shaderOverrides` names the last registered one still wins, as before.
+- Android: a shader uniform update that falls inside the 30 ms throttle window is now sent when the window ends instead of being dropped. The last value of an animation (a blend reaching 1) used to be lost when it came less than 30 ms after the one before.
+- `materialOverrides` parsing on Android lives in `MaterialOverrides.parse` and has a JVM test (`MaterialOverridesTest`); `__test__/materialOverrides.test.tsx` checks the prop reaches the native view and both view managers declare it.
+- iOS `ViroReact.xcframework` (both slices) and the Android bridge AAR are rebuilt from these sources. ViroKit, the Android renderer and visionOS binaries are unchanged from 3.3.0-moyo.3.
+
 ## v3.3.0-moyo.3 — Quest hand joints reach JS
 
 ### Fixed

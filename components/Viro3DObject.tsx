@@ -45,6 +45,25 @@ type Props = {
     weight?: number;
   }>;
 
+  /**
+   * Merge registered materials into one of the model's own materials and leave the
+   * rest of the model alone. Keys are material names as the model file gives them
+   * (glTF `materials[].name`); each value is a material name, or a list of them,
+   * registered with `ViroMaterials.createMaterials`. The merge is the one
+   * `shaderOverrides` makes (shader modifiers, uniforms, and the properties the
+   * definition names), applied after it, so a sofa's `Upholstery` can take a cloth
+   * while its `Oak` legs keep theirs.
+   *
+   * `ViroMaterials.updateShaderUniform` reaches the merged copies, which is how a
+   * uniform such as a blend factor animates on that one material.
+   *
+   * iOS and Android. The Viro Web Renderer does not support it yet and warns once.
+   *
+   * Example:
+   *   materialOverrides={{ Upholstery: "linenCloth" }}
+   */
+  materialOverrides?: { [modelMaterialName: string]: string | string[] };
+
   onLoadStart?: (event: NativeSyntheticEvent<ViroLoadStartEvent>) => void;
   onLoadEnd?: (event: NativeSyntheticEvent<ViroLoadEndEvent>) => void;
   onError?: (event: NativeSyntheticEvent<ViroErrorEvent>) => void;
