@@ -20,13 +20,13 @@ dependencies {
     api files('react_viro-release.aar')
     // A local AAR brings none of its dependencies, so an app gets the bridge's from here.
     // Keep in step with viro_bridge/build.gradle.
-    api 'androidx.work:work-runtime:2.9.1'
+    api 'androidx.work:work-runtime:2.12.0'
     // The AAR's styles extend Widget.AppCompat.* and ThemeOverlay.AppCompat.* and set AppCompat
     // attributes (alertDialogTheme, buttonBarButtonStyle, dialogCornerRadius, colorAccent). A
     // release build links each library's resources against that library's own dependencies in
     // verify<Variant>Resources, so without AppCompat here the link fails there. viro_bridge
     // declares the same dependency.
-    api 'androidx.appcompat:appcompat:1.0.0'
+    api 'androidx.appcompat:appcompat:1.8.0'
 }
 
 // Same AGP 8.12+ bundleAar guard as viro_renderer — see that build.gradle.
