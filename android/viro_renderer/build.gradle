@@ -18,6 +18,8 @@ android {
 }
 
 dependencies {
+    // The embedded AAR's AppCompat resources require this on the shim classpath.
+    api 'androidx.appcompat:appcompat:1.8.0'
     api files('viro_renderer-release.aar')
 }
 
