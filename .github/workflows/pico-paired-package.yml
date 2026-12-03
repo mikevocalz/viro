@@ -24,10 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Test pair packaging and failure paths
@@ -40,13 +40,13 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       # PRs build this reviewed source snapshot; dispatches require an explicit SHA.
-      VIROCORE_COMMIT: ${{ inputs.virocore_commit || 'bbd40d5f30b4dc2fd39d0e7b7e523f740f3f68e1' }}
+      VIROCORE_COMMIT: ${{ inputs.virocore_commit || '4073859190e53a4a1a5feba6d70a18501fb30f8a' }}
     defaults:
       run:
         shell: bash
         working-directory: viro
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: viro
           persist-credentials: false
@@ -54,20 +54,20 @@ jobs:
       - name: Require an immutable renderer source pin
         run: '[[ "$VIROCORE_COMMIT" =~ ^[0-9a-f]{40}$ ]]'
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: mikevocalz/virocore
           ref: ${{ env.VIROCORE_COMMIT }}
           path: virocore
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: viro/package-lock.json
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -101,7 +101,7 @@ jobs:
             --out "$RUNNER_TEMP/pico-package"
 
       - name: Upload verified package and provenance
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: viro-pico-package-${{ github.sha }}-${{ env.VIROCORE_COMMIT }}
           retention-days: 14
