@@ -7,22 +7,22 @@
   },
   "renderer": {
     "path": "android/viro_renderer/viro_renderer-release.aar",
-    "sha256": "2a911b0a4b6b1d0f53abb61de594ed5358bfbc32c3270a813b447a9acdd43ba0",
+    "sha256": "8d0a12851525400d00e807f925a1381925714fa54464f61b24fcc08d76b4e282",
     "sourceRepository": "mikevocalz/virocore",
-    "sourceCommit": "92ac7e11ccb32a47c7699cb76990a2762f54522e",
-    "classesSha256": "26b2caa695c5fa8692ac37b3f9550bed0db18034367abad3d6efe5da18a13fd3"
+    "sourceCommit": "8b2d75bddd9af5a5bd6feeaea13e059a8e3f79be",
+    "classesSha256": "5297da6514a4f4c68fc7a5a0c96625bb10681d0d262558c425f99ac37e5e58a2"
   },
   "bridge": {
     "path": "android/react_viro/react_viro-release.aar",
     "sha256": "e86b649d330c729fd0d7e024a1d5ba89d66706416395339c93143c244b4e9de0",
     "sourceRepository": "mikevocalz/viro",
-    "sourceCommit": "78eae5eb22e2ceceafb475451af3896e5c9a24cd",
-    "builtAgainstRendererSha256": "2a911b0a4b6b1d0f53abb61de594ed5358bfbc32c3270a813b447a9acdd43ba0"
+    "sourceCommit": "6fe6c515e43f88cd8ca7068879eae592eca5fd0c",
+    "builtAgainstRendererSha256": "8d0a12851525400d00e807f925a1381925714fa54464f61b24fcc08d76b4e282"
   },
   "compatibilityClasses": {
     "path": "android/viro_renderer/main-classes/viro-renderer-main-classes.jar",
     "sha256": "0fd74f75ba18b5b0a932c9df2bb26ff4c3d1ea780308d37d1fc63f55cf729c66",
-    "sourceCommit": "78eae5eb22e2ceceafb475451af3896e5c9a24cd"
+    "sourceCommit": "6fe6c515e43f88cd8ca7068879eae592eca5fd0c"
   },
   "build": {
     "reactNativeVersion": "0.88.1",
@@ -32,9 +32,9 @@
     "npmVersion": "12.2.1",
     "renderer": {
       "repository": "mikevocalz/virocore",
-      "commit": "92ac7e11ccb32a47c7699cb76990a2762f54522e",
+      "commit": "8b2d75bddd9af5a5bd6feeaea13e059a8e3f79be",
       "dirty": false,
-      "sha256": "2a911b0a4b6b1d0f53abb61de594ed5358bfbc32c3270a813b447a9acdd43ba0",
+      "sha256": "8d0a12851525400d00e807f925a1381925714fa54464f61b24fcc08d76b4e282",
       "artifact": "viro_renderer-release.aar",
       "elf_alignment_verified": {
         "abi": "arm64-v8a",
@@ -367,20 +367,6 @@
             "unresolved": [],
             "unchecked_needed": []
           }
-        },
-        "x86_64": {
-          "libarcore_sdk_c.so": {
-            "soname": "libarcore_sdk_c.so",
-            "needed": [
-              "libandroid.so",
-              "liblog.so",
-              "libdl.so",
-              "libc.so",
-              "libm.so"
-            ],
-            "unresolved": [],
-            "unchecked_needed": []
-          }
         }
       }
     }
@@ -391,6 +377,6 @@
   },
   "arcoreClient": {
     "path": "android/arcore_client/core-1.57.0.aar",
-    "sha256": "9504c8324d6ab2dfe2846bd8ce0d8a00613723caf26432e83bb84ed4d2898fb5"
+    "sha256": "fcef288c42e8ead6a9047dcafa498c1aece4b40fc5edc0cabac640c2657de845"
   }
 }
