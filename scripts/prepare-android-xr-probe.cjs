@@ -80,10 +80,6 @@ async function main() {
       "@reactvision/react-viro": `file:vendor/${tarball}`,
       expo: installedVersion("expo"),
       react: installedVersion("react"),
-      // @expo/cli has an optional react-dom peer. Without a direct entry npm
-      // resolves the newest react-dom, which peers on a newer react than the
-      // one react-native's renderer is built for, and --strict-peer-deps fails.
-      "react-dom": installedVersion("react-dom"),
       "react-native": installedVersion("react-native"),
       zustand: installedVersion("zustand"),
     },
@@ -97,7 +93,12 @@ async function main() {
     include: ["**/*.ts", "**/*.tsx"], exclude: ["node_modules"],
   }, null, 2) + "\n");
 
-  run("npm", ["install", "--ignore-scripts", "--strict-peer-deps", "--no-audit", "--no-fund", "--loglevel=error"]);
+  // npm's default peer handling, as an Expo app gets: required peers must
+  // resolve. --strict-peer-deps also fails on conflicts among optional peers
+  // the probe never installs (@expo/cli -> expo-router ->
+  // react-server-dom-webpack 19.3.1, which wants react ^19.3.1 while
+  // react-native 0.88.1 is built for react 19.3.0).
+  run("npm", ["install", "--ignore-scripts", "--legacy-peer-deps=false", "--no-audit", "--no-fund", "--loglevel=error"]);
   run("npm", ["run", "typecheck"]);
   const expo = path.join(out, "node_modules", "expo", "bin", "cli");
   run(process.execPath, [expo, "prebuild", "--platform", "android", "--no-install", "--clean"]);
