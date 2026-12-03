@@ -1,7 +1,7 @@
 {
-  "upstream": "https://dl.google.com/android/maven2/com/google/ar/core/1.51.0/core-1.51.0.aar",
-  "upstreamSha1": "e40aadc9a8ced1d1a5bbc43e4665da2d5267db09",
-  "upstreamSha256": "7552e2d48082c101e9d0ca63103822ff810f6d865d4fb26f2b7fe13c2cecdc06",
+  "upstream": "https://dl.google.com/android/maven2/com/google/ar/core/1.57.0/core-1.57.0.aar",
+  "upstreamSha1": "5b2d56484ef921219522f4c3526b9792bd694242",
+  "upstreamSha256": "df53bb8ea8e3a9f32e256b91909959d60b2e4c60d8fcc56b905b4c3e926f5c72",
   "removed": [
     "jni/arm64-v8a/libarcore_sdk_c.so",
     "jni/armeabi-v7a/libarcore_sdk_c.so",
@@ -9,6 +9,6 @@
     "jni/x86_64/libarcore_sdk_c.so"
   ],
   "reason": "The ViroCore renderer AAR packs libarcore_sdk_c.so from the same ARCore release.",
-  "artifact": "core-1.51.0.aar",
-  "sha256": "5b239b95e46a7301a3264d795027fe0b614e14307dc7b0129895dfded9eb4b8f"
+  "artifact": "core-1.57.0.aar",
+  "sha256": "9504c8324d6ab2dfe2846bd8ce0d8a00613723caf26432e83bb84ed4d2898fb5"
 }
