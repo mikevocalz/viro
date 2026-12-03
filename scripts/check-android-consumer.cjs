@@ -159,12 +159,21 @@ function main() {
     for (const name of [
       "com.viro.core.ViroViewARCore",
       "com.viro.core.ViroViewOpenXR",
-      "com.viromedia.bridge.ReactViroPackage",
       "com.viromedia.bridge.module.VpsScanUploadWorker",
       "androidx.work.impl.WorkDatabase_Impl",
     ]) {
       assert(new RegExp(`^C\\s.*\\s${name.replace(/\./g, "\\.")}$`, "m").test(classes), `R8 removed ${name}`);
     }
+    // The renderer's native code finds com.viro.* classes by name. Code that
+    // only Java calls (ReactViroPackage, view managers) may be renamed.
+    const mapping = fs.readFileSync(
+      path.join(out, "android", "app", "build", "outputs", "mapping", "release", "mapping.txt"), "utf8"
+    );
+    const renamed = [...mapping.matchAll(/^(com\.viro\.[\w.$]+) -> ([\w.$]+):$/gm)]
+      // D8 generates $$ExternalSynthetic lambda classes in the app; they are not in the AAR.
+      .filter(([, from, to]) => from !== to && !from.includes("$$ExternalSynthetic"))
+      .map(([, from, to]) => `${from} -> ${to}`);
+    assert.deepEqual(renamed, [], "R8 renamed com.viro classes that JNI looks up by name");
     Object.assign(report, {
       apkBuild: "passed",
       minified: true,
