@@ -183,23 +183,25 @@ const withBranchAndroid: ConfigPlugin<ViroConfigurationOptions> = (config, props
   ]);
 };
 
+/**
+ * The renderer and bridge AARs declare minSdk 24. Raises a lower literal
+ * `minSdkVersion` in the root build.gradle to 24 and leaves a higher one (a
+ * Quest or Android XR app) alone. Expo SDK 58 sets minSdk through
+ * expo-root-project instead, so its template has no line to change.
+ */
+export const VIRO_MIN_SDK = 24;
+
+export function applyViroProjectBuildGradle(contents: string): string {
+  return contents.replace(
+    /(minSdkVersion\s*=\s*)(\d+)/,
+    (match, prefix: string, value: string) =>
+      Number(value) < VIRO_MIN_SDK ? `${prefix}${VIRO_MIN_SDK}` : match
+  );
+}
+
 const withViroProjectBuildGradle = (config: ExpoConfig) =>
   withProjectBuildGradle(config, async (newConfig) => {
-    newConfig.modResults.contents = newConfig.modResults.contents.replace(
-      /minSdkVersion.*/,
-      `minSdkVersion = 24`
-    );
-
-    // Ensure New Architecture is enabled
-    //if (!newConfig.modResults.contents.includes("newArchEnabled=true")) {
-    //  newConfig.modResults.contents +=
-    //    "\n// ViroReact requires New Architecture\nnewArchEnabled=true\n";
-    //}
-
-    newConfig.modResults.contents = newConfig.modResults.contents.replace(
-      /classpath\("com.android.tools.build:gradle.*/,
-      `classpath('com.android.tools.build:gradle:4.1.1')`
-    );
+    newConfig.modResults.contents = applyViroProjectBuildGradle(newConfig.modResults.contents);
     return newConfig;
   });
 
@@ -254,13 +256,12 @@ export function applyViroAppBuildGradle(
     implementation project(':gvr_common')${includeARCore ? "\n    implementation project(':arcore_client')" : ""}
     implementation project(path: ':react_viro')
     implementation project(path: ':viro_renderer')
-    implementation 'androidx.media3:media3-exoplayer:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-dash:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-hls:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-smoothstreaming:1.1.1'
-    implementation 'com.google.protobuf.nano:protobuf-javanano:3.1.0'
-    // Required for ARCore Geospatial API
-    implementation 'com.google.android.gms:play-services-location:21.0.1'${extraDependencies}`,
+    // GVR's sdk-common classes are generated protobuf-nano messages.
+    implementation 'com.google.protobuf.nano:protobuf-javanano:3.1.0'${
+      includeARCore
+        ? "\n    // ARCore's Geospatial API reads the device location through this.\n    implementation 'com.google.android.gms:play-services-location:21.4.0'"
+        : ""
+    }${extraDependencies}`,
       "//",
       "    "
     );
@@ -276,10 +277,14 @@ export function applyViroAppBuildGradle(
     `implementation "com.facebook.react:react-native:+"  // From node_modules${viroNewArchDependencies}`
   );
 
-  // Add Viro dependencies for new architecture (primary)
+  // Add Viro dependencies for new architecture (primary). Code after the
+  // anchor on the same line (`dependencies { implementation(...) }`) moves
+  // below the end marker; left in place it would sit inside that comment.
   contents = contents.replace(
-    /implementation\("com.facebook.react:react-android"\)/,
-    `implementation("com.facebook.react:react-android")${viroNewArchDependencies}`
+    /implementation\("com.facebook.react:react-android"\)([^\n]*)/,
+    (_match, tail: string) =>
+      `implementation("com.facebook.react:react-android")${viroNewArchDependencies}` +
+      (tail.trim() ? `\n${tail}` : tail)
   );
   return contents;
 }

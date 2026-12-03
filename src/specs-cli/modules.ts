@@ -199,7 +199,9 @@ function buildModule(path: string, text: string, ast: File): SpecsModule {
         } else if (
           declaration.type !== "TSDeclareFunction" &&
           declaration.type !== "TSInterfaceDeclaration" &&
-          declaration.type !== "EnumDeclaration"
+          declaration.type !== "EnumDeclaration" &&
+          // Babel 8.1 parses the struct proposal; a struct is not an expression.
+          declaration.type !== "StructDeclaration"
         ) {
           defaultExpression = declaration;
         }
