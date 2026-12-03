@@ -80,6 +80,10 @@ async function main() {
       "@reactvision/react-viro": `file:vendor/${tarball}`,
       expo: installedVersion("expo"),
       react: installedVersion("react"),
+      // @expo/cli has an optional react-dom peer. Without a direct entry npm
+      // resolves the newest react-dom, which peers on a newer react than the
+      // one react-native's renderer is built for, and --strict-peer-deps fails.
+      "react-dom": installedVersion("react-dom"),
       "react-native": installedVersion("react-native"),
       zustand: installedVersion("zustand"),
     },
