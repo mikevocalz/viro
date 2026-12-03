@@ -38,10 +38,9 @@ npm run android-xr:prepare -- --out ./build/android-xr-apk --build
 Gradle creates an arm64 release APK under
 `build/android-xr-apk/android/app/build/outputs/apk/release/`. The Expo template
 uses its development signing key for this probe. This is a tester build, not a
-store release. Minification is explicitly disabled for this probe because the
-inherited GVR 1.180 library references missing telemetry/protobuf types during
-R8 shrinking. A minified production build needs that legacy dependency issue
-resolved separately; the general Viro plugin does not disable shrinking.
+store release. R8 minifies it, as the Expo template does for any release
+build; the bridge's consumer rules cover the GVR 1.180 telemetry references to
+classes Google never published.
 The script reads the final manifest back from the APK with the
 SDK's `apkanalyzer` and verifies the launch contract and excluded permissions.
 `apk-AndroidManifest.xml` preserves that merged result. `validation.json`

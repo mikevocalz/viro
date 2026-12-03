@@ -84,11 +84,11 @@ Record device/runtime versions, the exact APK and source commit, logs, video,
 and observed results. Evaluate sustained frame timing separately after the
 minimal scene works.
 
-The diagnostic APK is a bundled, development-signed release build with
-minification disabled. A minified build currently fails R8 on missing private
-telemetry/protobuf types referenced by the inherited GVR 1.180 library. This
-sample-specific setting preserves a usable test APK; it does not resolve that
-production dependency issue or change other apps' shrinking settings.
+The diagnostic APK is a bundled, development-signed release build, minified
+by R8 like any Expo release build. GVR 1.180's telemetry classes reference
+protobuf-lite and logging types Google never published; the bridge's consumer
+rules name exactly those classes in `-dontwarn`, so R8 runs without disabling
+shrinking for the sample.
 
 Google's emulator explicitly does not support OpenXR apps. A successful
 Android/Jetpack XR emulator test therefore cannot validate this rendering path.

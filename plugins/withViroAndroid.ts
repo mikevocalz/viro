@@ -210,29 +210,27 @@ const withBranchAndroid: ConfigPlugin<ViroConfigurationOptions> = (config, props
   ]);
 };
 
-const withViroProjectBuildGradle: ConfigPlugin<ViroConfigurationOptions> = (config, props) => {
-  // Android XR uses the current Expo/RN Android toolchain. The legacy AGP
-  // override below cannot build the generated ReactHost-based activity.
-  if (resolveXrModes(resolveViroOptions(config, props)).includes("ANDROID_XR")) return config;
-  return withProjectBuildGradle(config, async (newConfig) => {
-    newConfig.modResults.contents = newConfig.modResults.contents.replace(
-      /minSdkVersion.*/,
-      `minSdkVersion = 24`
-    );
+/**
+ * The renderer and bridge AARs declare minSdk 24. Raises a lower literal
+ * `minSdkVersion` in the root build.gradle to 24 and leaves a higher one (a
+ * Quest or Android XR app) alone. Expo SDK 58 sets minSdk through
+ * expo-root-project instead, so its template has no line to change.
+ */
+export const VIRO_MIN_SDK = 24;
 
-    // Ensure New Architecture is enabled
-    //if (!newConfig.modResults.contents.includes("newArchEnabled=true")) {
-    //  newConfig.modResults.contents +=
-    //    "\n// ViroReact requires New Architecture\nnewArchEnabled=true\n";
-    //}
+export function applyViroProjectBuildGradle(contents: string): string {
+  return contents.replace(
+    /(minSdkVersion\s*=\s*)(\d+)/,
+    (match, prefix: string, value: string) =>
+      Number(value) < VIRO_MIN_SDK ? `${prefix}${VIRO_MIN_SDK}` : match
+  );
+}
 
-    newConfig.modResults.contents = newConfig.modResults.contents.replace(
-      /classpath\("com.android.tools.build:gradle.*/,
-      `classpath('com.android.tools.build:gradle:4.1.1')`
-    );
+const withViroProjectBuildGradle = (config: ExpoConfig) =>
+  withProjectBuildGradle(config, async (newConfig) => {
+    newConfig.modResults.contents = applyViroProjectBuildGradle(newConfig.modResults.contents);
     return newConfig;
   });
-};
 
 function assertDirectAppDependency(projectRoot: string, packageName: string): void {
   const packageJsonPath = path.join(projectRoot, "package.json");
@@ -285,13 +283,12 @@ export function applyViroAppBuildGradle(
     implementation project(':gvr_common')${includeARCore ? "\n    implementation project(':arcore_client')" : ""}
     implementation project(path: ':react_viro')
     implementation project(path: ':viro_renderer')
-    implementation 'androidx.media3:media3-exoplayer:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-dash:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-hls:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-smoothstreaming:1.1.1'
-    implementation 'com.google.protobuf.nano:protobuf-javanano:3.1.0'
-    // Required for ARCore Geospatial API
-    implementation 'com.google.android.gms:play-services-location:21.0.1'${extraDependencies}`,
+    // GVR's sdk-common classes are generated protobuf-nano messages.
+    implementation 'com.google.protobuf.nano:protobuf-javanano:3.1.0'${
+      includeARCore
+        ? "\n    // ARCore's Geospatial API reads the device location through this.\n    implementation 'com.google.android.gms:play-services-location:21.4.0'"
+        : ""
+    }${extraDependencies}`,
       "//",
       "    "
     );
@@ -1537,7 +1534,7 @@ export const withViroAndroid: ConfigPlugin<ViroConfigurationOptions> = (
   // registered mod of each type first, then the earlier ones.
   config = withViroOneLauncherTile(config, props) as typeof config;
   config = withBranchAndroid(config, props) as typeof config;
-  config = withViroProjectBuildGradle(config, props) as typeof config;
+  config = withViroProjectBuildGradle(config) as typeof config;
   config = withViroManifest(config, props) as typeof config;
   config = withViroOpenXRRenderQuality(config, props) as typeof config;
   config = withViroSettingsGradle(config, props) as typeof config;

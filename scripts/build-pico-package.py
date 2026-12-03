@@ -25,6 +25,7 @@ BRIDGE = "android/react_viro/react_viro-release.aar"
 MANIFEST = "android/native-artifacts.json"
 COMPATIBILITY = "android/viro_renderer/main-classes/viro-renderer-main-classes.jar"
 LEGACY_PROVENANCE = "android/viro_renderer/controller-build.json"
+ARCORE_CLIENT = "android/arcore_client/arcore-client.json"
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -44,6 +45,12 @@ def run(args, cwd, capture=False):
         list(map(str, args)), cwd=cwd, check=True, text=True,
         stdout=subprocess.PIPE if capture else None,
     ).stdout
+
+
+def packed_entries(output):
+    """npm 11 prints `npm pack --json` as a list; npm 12 as an object keyed by package name."""
+    result = json.loads(output)
+    return list(result.values()) if isinstance(result, dict) else result
 
 
 def clean_commit(root):
@@ -136,6 +143,21 @@ def check_renderer_metadata(metadata, expected_commit, data):
             "Renderer has no successful 16KB arm64 ELF alignment result")
 
 
+def arcore_versions(root, core):
+    """The renderer packs ARCore's C API; :arcore_client ships its Java half. Same release only."""
+    gradle = (core / "android/viroreact/build.gradle").read_text()
+    renderer = re.findall(r"['\"]com\.google\.ar:core:([0-9.]+)['\"]", gradle)
+    require(len(set(renderer)) == 1, "Expected one com.google.ar:core version in viroreact/build.gradle")
+    client = json.loads((root / ARCORE_CLIENT).read_text())
+    match = re.fullmatch(r"core-([0-9.]+)\.aar", str(client.get("artifact", "")))
+    require(match and (root / "android/arcore_client" / client["artifact"]).is_file(),
+            "android/arcore_client lacks its vendored ARCore AAR")
+    require(match.group(1) == renderer[0],
+            f"ARCore client {match.group(1)} does not match the renderer's ARCore {renderer[0]}; "
+            f"run scripts/vendor-arcore-client.py {renderer[0]}")
+    return renderer[0]
+
+
 def build_package(root, core, expected_core_commit, output):
     root, core, output = root.resolve(), core.resolve(), output.resolve()
     require(COMMIT.fullmatch(expected_core_commit), "--virocore-commit must be a full 40-character Git SHA")
@@ -149,6 +171,7 @@ def build_package(root, core, expected_core_commit, output):
                      "node_modules/.bin/react-native", "android/gradlew"):
         require((root / relative).is_file(), f"Missing {relative}; install locked build dependencies with npm ci")
     require((core / "scripts/build-pico-aar.sh").is_file(), "Pinned ViroCore lacks scripts/build-pico-aar.sh")
+    arcore = arcore_versions(root, core)
     compatibility = (root / COMPATIBILITY).read_bytes()
     package = json.loads((root / "package.json").read_text())
     react_native = json.loads((root / "node_modules/react-native/package.json").read_text())["version"]
@@ -215,6 +238,7 @@ def build_package(root, core, expected_core_commit, output):
                 },
                 "build": {
                     "reactNativeVersion": react_native,
+                    "arcoreVersion": arcore,
                     "packageLockSha256": sha256((root / "package-lock.json").read_bytes()),
                     "nodeVersion": run(["node", "--version"], root, True).strip(),
                     "npmVersion": run(["npm", "--version"], root, True).strip(),
@@ -235,8 +259,8 @@ def build_package(root, core, expected_core_commit, output):
             packed_dir.mkdir()
             # Build explicitly above, then disable lifecycle hooks so packing cannot
             # replace either native input after its hash has been recorded.
-            result = json.loads(run(["npm", "pack", "--ignore-scripts", "--json",
-                                     "--pack-destination", packed_dir], root, True))
+            result = packed_entries(run(["npm", "pack", "--ignore-scripts", "--json",
+                                         "--pack-destination", packed_dir], root, True))
             require(isinstance(result, list) and len(result) == 1, "npm pack must produce one package")
             filename = result[0]["filename"]
             require(Path(filename).name == filename and filename.endswith(".tgz"), "Invalid npm package filename")

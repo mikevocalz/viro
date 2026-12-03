@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "target": "pico",
+  "package": {
+    "name": "@reactvision/react-viro",
+    "version": "3.3.0-moyo.3"
+  },
+  "renderer": {
+    "path": "android/viro_renderer/viro_renderer-release.aar",
+    "sha256": "4f4540e2a749e98e6ffca54e585cdb3caccc1151159d37bdd419b84843e67dec",
+    "sourceRepository": "mikevocalz/virocore",
+    "sourceCommit": "4073859190e53a4a1a5feba6d70a18501fb30f8a",
+    "classesSha256": "26b2caa695c5fa8692ac37b3f9550bed0db18034367abad3d6efe5da18a13fd3"
+  },
+  "bridge": {
+    "path": "android/react_viro/react_viro-release.aar",
+    "sha256": "985d810021629e9157e9c08fdb0c6705ae661f4baa7281c1d3b15bde12caa9bc",
+    "sourceRepository": "mikevocalz/viro",
+    "sourceCommit": "959d20f6ee851b8b4bb82d1e88095b0d1e724474",
+    "builtAgainstRendererSha256": "4f4540e2a749e98e6ffca54e585cdb3caccc1151159d37bdd419b84843e67dec"
+  },
+  "compatibilityClasses": {
+    "path": "android/viro_renderer/main-classes/viro-renderer-main-classes.jar",
+    "sha256": "0fd74f75ba18b5b0a932c9df2bb26ff4c3d1ea780308d37d1fc63f55cf729c66",
+    "sourceCommit": "959d20f6ee851b8b4bb82d1e88095b0d1e724474"
+  },
+  "build": {
+    "reactNativeVersion": "0.88.1",
+    "arcoreVersion": "1.51.0",
+    "packageLockSha256": "e00a43b3bc79a451b705e936a8a10c115c0b75adc68e2b36f39e41b5f7211479",
+    "nodeVersion": "v26.13.0",
+    "npmVersion": "12.2.1",
+    "renderer": {
+      "repository": "mikevocalz/virocore",
+      "commit": "4073859190e53a4a1a5feba6d70a18501fb30f8a",
+      "dirty": false,
+      "sha256": "4f4540e2a749e98e6ffca54e585cdb3caccc1151159d37bdd419b84843e67dec",
+      "artifact": "viro_renderer-release.aar",
+      "elf_alignment_verified": {
+        "abi": "arm64-v8a",
+        "min_p_align": 16384
+      }
+    }
+  },
+  "validation": {
+    "bridgeCompile": "passed",
+    "headsetTested": false
+  }
+}

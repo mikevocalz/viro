@@ -67,7 +67,8 @@ async function main() {
   const packed = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", path.join(out, "vendor")], {
     cwd: repo, encoding: "utf8",
   }));
-  const tarball = packed[0].filename;
+  // npm 11 prints a list, npm 12 an object keyed by package name.
+  const tarball = (Array.isArray(packed) ? packed : Object.values(packed))[0].filename;
   fs.cpSync(path.join(repo, "examples", "android-xr"), out, { recursive: true });
   fs.writeFileSync(path.join(out, "package.json"), JSON.stringify({
     name: "viro-android-xr-probe",
@@ -111,12 +112,11 @@ async function main() {
 
   let apkSha256 = null;
   if (build) {
-    // Keep this diagnostic APK unminified. The inherited GVR 1.180 telemetry
-    // classes reference private types unavailable to R8; production shrinking
-    // requires isolating that legacy dependency and is a separate limitation.
+    // A production build: the Expo template minifies release builds with R8.
+    // The bridge's consumer rules cover the GVR telemetry references to
+    // classes Google never published.
     run(path.join(out, "android", "gradlew"), [
       ":app:assembleRelease", "--no-daemon", "-PreactNativeArchitectures=arm64-v8a",
-      "-Pandroid.enableMinifyInReleaseBuilds=false",
     ], path.join(out, "android"));
     const apkDir = path.join(out, "android", "app", "build", "outputs", "apk", "release");
     const apks = fs.readdirSync(apkDir).filter((file) => file.endsWith(".apk"));
@@ -152,7 +152,7 @@ async function main() {
     cleanPrebuild: "passed",
     repeatedPrebuild: "passed",
     apkBuild: build ? "passed" : "not-run",
-    minification: "disabled-for-diagnostic-probe",
+    minification: build ? "r8" : "not-run",
     apkManifest: build ? "passed" : "not-run",
     apkSha256,
     androidXrDeviceValidation: "not-run",
