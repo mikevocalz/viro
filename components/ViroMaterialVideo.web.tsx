@@ -1,100 +1,95 @@
 /**
- * Web implementation of ViroMaterialVideo with native-style playback lifecycle.
+ * Web implementation of ViroMaterialVideo — plays a video onto a registered
+ * material's diffuse channel. Any geometry using that material name shows the
+ * video (named materials are shared via the registry). Scene-level (no node).
+ *
+ * MVP scope: material, source, paused, loop, muted, volume, onFinish/onError,
+ * onBufferStart/End, onUpdateTime and the ref's seekToTime.
  */
-import * as React from "react";
-import {
-  forwardRef,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-} from "react";
+import { useEffect, useImperativeHandle, useRef } from "react";
 import { ViroTextureChannel, type ViroHandle } from "@reactvision/viro-web-renderer";
 import { useViroScene } from "./Web/ViroWebContext";
 import { resolveImageSource } from "./Web/viroImageLoader";
 import { getSharedMaterialHandle } from "./Web/viroMaterialRegistry";
 import {
-  attachWebVideoLifecycle,
-  seekHtmlVideo,
-  startWebVideoTexturePump,
-} from "./Web/viroWebVideo";
+  forwardMediaEvents,
+  playWhenAllowed,
+  seekMedia,
+  streamVideoTexture,
+  type ViroMediaEventProps,
+} from "./Web/viroMedia";
 
-type Props = {
+type Props = ViroMediaEventProps & {
   material?: string;
   source: unknown;
   paused?: boolean;
   loop?: boolean;
   muted?: boolean;
   volume?: number;
-  onBufferStart?: () => void;
-  onBufferEnd?: () => void;
   onFinish?: () => void;
-  onUpdateTime?: (currentTime: number, totalTime: number) => void;
   onError?: (error: unknown) => void;
   [key: string]: any;
 };
 
-export type ViroWebMaterialVideoHandle = {
-  seekToTime(timeInSeconds: number): void;
-};
+export function ViroMaterialVideo(props: Props): null {
+  const scene = useViroScene();
+  const url = resolveImageSource(props.source);
+  const materialName = props.material;
 
-export const ViroMaterialVideo = forwardRef<ViroWebMaterialVideoHandle, Props>(
-  function ViroMaterialVideo(props, ref) {
-    const scene = useViroScene();
-    const url = resolveImageSource(props.source);
-    const materialName = props.material;
-    const videoRef = useRef<HTMLVideoElement | null>(null);
-    const propsRef = useRef(props);
-    propsRef.current = props;
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  useImperativeHandle(props.ref, () => ({
+    seekToTime: (seconds: number) => seekMedia(videoRef.current, seconds),
+  }), []);
 
-    useImperativeHandle(
-      ref,
-      () => ({
-        seekToTime(timeInSeconds: number) {
-          seekHtmlVideo(videoRef.current, timeInSeconds);
-        },
-      }),
-      [],
-    );
+  useEffect(() => {
+    if (!url || !materialName) return;
+    const material: ViroHandle = getSharedMaterialHandle(scene, materialName);
+    if (!material) return;
 
-    useEffect(() => {
-      if (!url || !materialName) return;
-      const material: ViroHandle = getSharedMaterialHandle(scene, materialName);
-      if (!material) return;
+    const video = document.createElement("video");
+    video.src = url;
+    video.crossOrigin = "anonymous";
+    video.playsInline = true;
+    videoRef.current = video;
+    const stopEvents = forwardMediaEvents(video, () => propsRef.current);
 
-      const video = document.createElement("video");
-      video.crossOrigin = "anonymous";
-      video.playsInline = true;
-      video.preload = "auto";
-      videoRef.current = video;
+    const stopTexture = streamVideoTexture(scene, video, (texture, changed) => {
+      if (changed) scene.setMaterialTexture(material, ViroTextureChannel.Diffuse, texture);
+    });
 
-      const detachLifecycle = attachWebVideoLifecycle(video, () => propsRef.current);
-      const stopPump = startWebVideoTexturePump(scene, video, (texture) => {
-        scene.setMaterialTexture(material, ViroTextureChannel.Diffuse, texture);
-      });
+    const onEnded = () => propsRef.current.onFinish?.();
+    const onErr = () => propsRef.current.onError?.(new Error(`video failed: ${url}`));
+    video.addEventListener("ended", onEnded);
+    video.addEventListener("error", onErr);
 
-      video.src = url;
-      video.load();
+    return () => {
+      stopTexture();
+      stopEvents();
+      video.removeEventListener("ended", onEnded);
+      video.removeEventListener("error", onErr);
+      video.pause();
+      video.src = "";
+      videoRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, url, materialName]);
 
-      return () => {
-        stopPump();
-        detachLifecycle();
-        video.pause();
-        video.removeAttribute("src");
-        video.load();
-        videoRef.current = null;
-      };
-    }, [scene, url, materialName]);
+  // Keyed on what the element is built from: a recreated element starts
+  // paused at frame zero until this runs again.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.loop = props.loop ?? false;
+    if (props.volume != null) v.volume = props.volume;
+    if (props.paused ?? false) {
+      v.muted = props.muted ?? false;
+      v.pause();
+      return;
+    }
+    return playWhenAllowed(v, props.muted ?? false, (err) => propsRef.current.onError?.(err));
+  }, [props.paused, props.loop, props.muted, props.volume, scene, url, materialName]);
 
-    useEffect(() => {
-      const video = videoRef.current;
-      if (!video) return;
-      video.loop = props.loop ?? false;
-      video.muted = props.muted ?? false;
-      if (props.volume != null) video.volume = props.volume;
-      if (props.paused ?? false) video.pause();
-      else video.play().catch((error) => propsRef.current.onError?.(error));
-    }, [props.paused, props.loop, props.muted, props.volume, scene, url, materialName]);
-
-    return null;
-  },
-);
+  return null;
+}

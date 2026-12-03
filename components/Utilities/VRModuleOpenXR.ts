@@ -71,6 +71,11 @@ export type VRModuleOpenXRType = {
   rvJoinSharedFrame?: (viewTag: number, groupId: string) => Promise<VRSharedFrameResult>;
   setPassthroughEnabled?: (viewTag: number, enabled: boolean) => void;
   setTrackingOrigin?: (viewTag: number, origin: ViroTrackingOrigin) => void;
+  /**
+   * Toggle passthrough hand occlusion on the running VR scene. Only draws
+   * while passthrough and hand tracking are both on.
+   */
+  setHandOcclusion?: (viewTag: number, enabled: boolean) => void;
   setPassthroughStyle?: (
     viewTag: number,
     opacity: number,

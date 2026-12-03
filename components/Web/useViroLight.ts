@@ -3,8 +3,8 @@
  * it's created via the C API, added to the enclosing node, updated as props
  * change, and removed on unmount.
  */
-import { useState, useEffect } from "react";
-import { ViroLightType, type ViroHandle } from "@reactvision/viro-web-renderer";
+import { useState, useEffect, useRef } from "react";
+import { ViroLightType, type ViroHandle, type ViroSceneApi } from "@reactvision/viro-web-renderer";
 import { useViroScene, useViroParentNode } from "./ViroWebContext";
 import { parseColorToRGBA } from "./viroColor";
 import { useDeferredRelease } from "./useDeferredRelease";
@@ -22,13 +22,22 @@ export interface ViroWebLightProps {
   castsShadow?: boolean;
   /** Masks against a node's lightReceivingBitMask; both must intersect to light. */
   influenceBitMask?: number;
-  /** Shadow tuning. No orthographicPosition: VROLight has no setter for it. */
   shadowOpacity?: number;
   shadowMapSize?: number;
   shadowBias?: number;
   shadowNearZ?: number;
   shadowFarZ?: number;
   shadowOrthographicSize?: number;
+  /** A directional light's position, which its shadow map is centred on; wins over position, as on native. */
+  shadowOrthographicPosition?: [number, number, number];
+}
+
+type LightEntry = { type: ViroLightType; parent: ViroHandle; props(): ViroWebLightProps };
+const lightEntries = new WeakMap<ViroSceneApi, Map<ViroHandle, LightEntry>>();
+
+/** The lights this hook has made in `scene`, with the node each is on and its current props, for a host that inspects the scene. */
+export function viroLightEntries(scene: ViroSceneApi): ReadonlyMap<ViroHandle, LightEntry> {
+  return lightEntries.get(scene) ?? new Map();
 }
 
 export function useViroLight(type: ViroLightType, props: ViroWebLightProps): ViroHandle {
@@ -36,13 +45,19 @@ export function useViroLight(type: ViroLightType, props: ViroWebLightProps): Vir
   const parent = useViroParentNode();
 
   const [light] = useState<ViroHandle>(() => scene.createLight(type));
+  const propsRef = useRef(props);
+  propsRef.current = props;
 
   // Deferred destroy: StrictMode's remount re-adds this same handle.
   const lightRelease = useDeferredRelease();
   useEffect(() => {
     lightRelease.cancel();
     scene.addLightToNode(parent, light);
+    let entries = lightEntries.get(scene);
+    if (!entries) lightEntries.set(scene, (entries = new Map()));
+    entries.set(light, { type, parent, props: () => propsRef.current });
     return () => {
+      entries.delete(light);
       scene.removeLightFromNode(parent, light);
       lightRelease.schedule(() => scene.destroyLight(light));
     };
@@ -67,9 +82,13 @@ export function useViroLight(type: ViroLightType, props: ViroWebLightProps): Vir
     shadowNearZ,
     shadowFarZ,
     shadowOrthographicSize,
+    shadowOrthographicPosition,
   } = props;
+  // Only a directional light has it on native; spot and omni lights ignore it.
+  const resolvedPosition =
+    type === ViroLightType.Directional ? (shadowOrthographicPosition ?? position) : position;
   const dirKey = direction ? direction.join(",") : "";
-  const posKey = position ? position.join(",") : "";
+  const posKey = resolvedPosition ? resolvedPosition.join(",") : "";
 
   useEffect(() => {
     if (color !== undefined) {
@@ -79,7 +98,9 @@ export function useViroLight(type: ViroLightType, props: ViroWebLightProps): Vir
     if (intensity !== undefined) scene.setLightIntensity(light, intensity);
     if (temperature !== undefined) scene.setLightTemperature(light, temperature);
     if (direction) scene.setLightDirection(light, direction[0], direction[1], direction[2]);
-    if (position) scene.setLightPosition(light, position[0], position[1], position[2]);
+    if (resolvedPosition) {
+      scene.setLightPosition(light, resolvedPosition[0], resolvedPosition[1], resolvedPosition[2]);
+    }
     if (attenuationStartDistance !== undefined && attenuationEndDistance !== undefined) {
       scene.setLightAttenuation(light, attenuationStartDistance, attenuationEndDistance);
     }

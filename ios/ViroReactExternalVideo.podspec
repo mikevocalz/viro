@@ -4,7 +4,7 @@ package = JSON.parse(File.read(File.join(__dir__, '../package.json')))
 
 # ViroReactExternalVideo: the iOS build of VRTExternalVideo and its manager.
 #
-# On iOS, ViroReact vendors the prebuilt dist/lib/libViroReact.a and compiles
+# On iOS, ViroReact vendors the prebuilt dist/lib/ViroReact.xcframework and compiles
 # nothing itself. VRTExternalVideo is newer than that archive, so it has to be
 # built from source somewhere. Building it inside ViroReact makes CocoaPods
 # produce a second libViroReact.a and `pod install` fails with "conflicting
@@ -31,7 +31,7 @@ Pod::Spec.new do |s|
   s.requires_arc        = true
   s.platform            = :ios, '15.1'
 
-  archive = File.join(__dir__, 'dist/lib/libViroReact.a')
+  archive = File.join(__dir__, 'dist/lib/ViroReact.xcframework/ios-arm64/libViroReact.a')
   # The symbol name is NUL-terminated in the archive's string table, which keeps
   # _OBJC_CLASS_$_VRTExternalVideoManager from matching.
   archive_has_class = File.exist?(archive) &&
@@ -56,6 +56,8 @@ Pod::Spec.new do |s|
   # headers exactly as they did when ViroReact compiled them. ViroReact's
   # public headers are flattened into Headers/Public/ViroReact.
   s.pod_target_xcconfig = {
+    # The ViroReact and ViroKit simulator slices are arm64 only (see ViroReact.podspec).
+    'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'x86_64',
     'CLANG_CXX_LANGUAGE_STANDARD' => 'c++17',
     'HEADER_SEARCH_PATHS' => [
       '"$(PODS_TARGET_SRCROOT)/ViroReact"',

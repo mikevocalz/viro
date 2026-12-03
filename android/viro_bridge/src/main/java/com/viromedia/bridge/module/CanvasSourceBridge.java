@@ -7,11 +7,21 @@ import com.viro.core.ExternalSurfaceTexture;
 import com.viro.core.ViroContext;
 import com.viromedia.bridge.canvas.CanvasSurfaces;
 import java.lang.reflect.Method;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Owns the renderer texture and publishes its producer Surface through {@link CanvasSurfaces}.
- * Apps that still ship nitro-canvas-in-Vision also get the Surface through its
- * CanvasSourceSurfaces class, found by reflection.
+ * Owns the renderer texture behind a {@code canvasSource} material. {@link CanvasSourceMode}
+ * picks how the texture gets its pixels from the value's {@code producer} tag:
+ *
+ * <ul>
+ *   <li>Surface modes: the texture owns a Surface, published through {@link CanvasSurfaces}.
+ *       An untagged value (a native producer) always gets this. A {@code producer: "nitro"}
+ *       value in an app that still ships nitro-canvas-in-Vision rive.4 or older also hands
+ *       it to that package's CanvasSourceSurfaces class, found by reflection.</li>
+ *   <li>Lookup mode ({@code producer: "nitro"} with rive.5 and later): the producer owns the AHardwareBuffer and the
+ *       renderer resolves it from the surface id through {@code nitro_canvas_lookup_v2}.
+ *       There is no Surface to offer, so the offer and publish code below never runs.</li>
+ * </ul>
  *
  * <p>Locking: the monitor guards only this object's fields. Registry and Nitro calls run
  * listener callbacks, so they are made after the monitor is released; otherwise a slow
@@ -23,8 +33,8 @@ import java.lang.reflect.Method;
  * therefore never run at the same time, so publishes cannot reach the registry out of order.
  */
 final class CanvasSourceBridge {
-    private static final String PRODUCER =
-            "com.margelo.nitro.nitrocanvasinVision.CanvasSourceSurfaces";
+    private static final AtomicBoolean sLookupUnavailableLogged = new AtomicBoolean();
+    private final CanvasSourceMode mode;
     private final int id;
     private final int width;
     private final int height;
@@ -49,6 +59,12 @@ final class CanvasSourceBridge {
      *                  tells the renderer that the producer writes premultiplied alpha.
      */
     CanvasSourceBridge(ReadableMap source, String blendMode) {
+        this(source, blendMode, CanvasSourceMode.select(CanvasSourceMode.CLASS_FOR_NAME,
+                optionalString(source, "producer")));
+    }
+
+    CanvasSourceBridge(ReadableMap source, String blendMode, CanvasSourceMode mode) {
+        this.mode = mode;
         id = positiveInt(source, "canvasSource");
         width = positiveInt(source, "width");
         height = positiveInt(source, "height");
@@ -57,10 +73,13 @@ final class CanvasSourceBridge {
         Method provideMethod = null;
         Method revokeMethod = null;
         Class<?> producer = null;
-        try {
-            producer = Class.forName(PRODUCER);
-        } catch (ClassNotFoundException absent) {
-            // Native producers subscribe to CanvasSurfaces; Nitro is optional.
+        if (mode == CanvasSourceMode.LEGACY_NITRO_SURFACE) {
+            try {
+                producer = Class.forName(CanvasSourceMode.LEGACY_PRODUCER);
+            } catch (ClassNotFoundException error) {
+                throw new IllegalStateException("canvasSource mode " + mode + " needs "
+                        + CanvasSourceMode.LEGACY_PRODUCER, error);
+            }
         }
         if (producer != null) {
             try {
@@ -89,6 +108,14 @@ final class CanvasSourceBridge {
         return (int) value;
     }
 
+    private static String optionalString(ReadableMap source, String key) {
+        if (!source.hasKey(key) || source.isNull(key)) return null;
+        if (source.getType(key) != ReadableType.String) {
+            throw new IllegalArgumentException("canvasSource " + key + " must be a string");
+        }
+        return source.getString(key);
+    }
+
     private static Double optionalNumber(ReadableMap source, String key) {
         if (!source.hasKey(key) || source.isNull(key)) return null;
         if (source.getType(key) != ReadableType.Number) {
@@ -102,16 +129,32 @@ final class CanvasSourceBridge {
         synchronized (this) {
             if (disposed) throw new IllegalStateException("canvasSource is disposed");
             if (texture != null) return texture;
-            texture = new ExternalSurfaceTexture(context, width, height, this::offer);
+            texture = mode.ownsSurface()
+                    ? new ExternalSurfaceTexture(context, width, height, this::offer)
+                    : forNitroSurface(context, id, width, height);
             texture.setPremultipliedAlpha(style.premultipliedAlpha);
             if (style.roundsCorners()) {
                 texture.setCornerRadius(style.cornerRadiusM, style.panelWidthM, style.panelHeightM);
             }
             created = texture;
         }
+        if (!mode.ownsSurface()) return created;
         Surface surface = created.getSurface();
         if (surface != null) offer(surface);
         return created;
+    }
+
+    // The renderer resolves the producer's buffer through nitro_canvas_lookup_v2 on each
+    // frame. isNitroCanvasLookupAvailable() is false until libNitroCanvasInVision is loaded,
+    // and the renderer re-checks it on a backoff, so the texture is created either way.
+    private static ExternalSurfaceTexture forNitroSurface(ViroContext context, int surfaceId,
+                                                          int width, int height) {
+        if (!ExternalSurfaceTexture.isNitroCanvasLookupAvailable()
+                && !sLookupUnavailableLogged.getAndSet(true)) {
+            android.util.Log.w("CanvasSourceBridge", "nitro_canvas_lookup_v2 is not resolvable yet; "
+                    + "canvasSource " + surfaceId + " stays blank until nitro-canvas-in-Vision loads");
+        }
+        return ExternalSurfaceTexture.createForNitroCanvasSurface(context, surfaceId, width, height);
     }
 
     private void offer(Surface surface) {

@@ -9,6 +9,7 @@
 # the only way to notice was to compare binaries by hand.
 #
 #   web-harness/wasm/    <- viro-web.{js,wasm,data}   from web/renderer/
+#                           Roboto-*.ttf              from web/renderer/ (if present)
 #   web-harness/public/  <- tinyvio-slam.{js,wasm}    from tinyvio
 #
 # web/renderer/ is the renderer this repo ships (see its build.json for the
@@ -55,6 +56,12 @@ echo "renderer  <- $RENDERER_DIR"
 for f in viro-web.js viro-web.wasm viro-web.data; do
   copy_or_warn "$RENDERER_DIR/$f" "$WASM_DIR" \
     "gh run download <run> -R mikevocalz/virocore -n viro-web-renderer -D web/renderer (see web/renderer/build.json)"
+done
+
+# The faces text fetches on demand (wasmOptions.ts maps them to asset URLs).
+for f in "$RENDERER_DIR"/Roboto-*.ttf; do
+  [ -f "$f" ] && copy_or_warn "$f" "$WASM_DIR" \
+    "cd ../viro-web-renderer && npm run copy-wasm"
 done
 
 echo "tracking  <- $TINYVIO/web/slam"

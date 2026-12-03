@@ -76,7 +76,7 @@ These are remote observations from September 25, 2026, not a local filesystem au
 | Item | Observed evidence | Consequence |
 | --- | --- | --- |
 | Upstream `ReactVision/viro` | `package.json` and latest GitHub release returned 3.0.1. [U01] [U02] | Use the confirmed 3.0.1 target; verify its registry artifact, source revision and bundled binaries. |
-| User Viro fork | `decax9-three-panel` manifest returned `3.0.0-moyo.4`. [U04] | This suffix is historical package provenance, not application scope. |
+| User Viro fork | Host-app branch manifest returned `3.0.0-moyo.4`. [U04] | This suffix is historical package provenance, not application scope. |
 | Upstream browser renderer | Source manifest says 1.0.0; Viro now requires `^1.0.0`, while the fork has `>=0.0.1`. [U01] [U04] [U07] | Upgrade the paired renderer, C API and WASM assets together. |
 | Native compatibility lane | Upstream peers constrain React Native to 0.86.x and Expo to 57.x; visionOS peer is separate. [U01] | Do not force those constraints onto a user's newer working branch or widen them without builds. |
 | Canvas bridge | Manifest returned 0.0.1 with broad Nitro/native dependency ranges. [U10] | Pin resolved Nitrogen, runtime and native ABI versions in the test lane. |
@@ -865,7 +865,7 @@ Sources are primary vendor/source references unless explicitly described as a hi
 
 **[U03]** Upstream migration changes, Quest fixes, event removals and native binary rebuild requirements. [Open source](https://github.com/ReactVision/viro/blob/main/CHANGELOG.md).
 
-**[U04]** User fork manifest; observed 3.0.0-moyo.4, existing web/visionOS peers and sibling web-renderer development path. [Open source](https://github.com/mikevocalz/viro/blob/decax9-three-panel/package.json).
+**[U04]** User fork manifest; observed 3.0.0-moyo.4, existing web/visionOS peers and sibling web-renderer development path. [Open source](https://github.com/mikevocalz/viro/blob/2bb0b5abbc707810ae2b49221917a80c7ee50b41/package.json).
 
 **[U05]** ViroCore WASM/WebGL2 browser renderer, assets, browser AR and lifecycle limitations. [Open source](https://github.com/ReactVision/viro-web-renderer/blob/main/README.md).
 
@@ -877,7 +877,7 @@ Sources are primary vendor/source references unless explicitly described as a hi
 
 **[U09]** Fork README distinguishes platform-service bridges from XR methods still described as seams; revalidate native implementations. [Open source](https://github.com/mikevocalz/expo-pico/blob/main/README.md).
 
-**[U10]** Canvas bridge manifest; observed 0.0.1 and broad Nitro/native peer ranges; pin implementation toolchain. [Open source](https://github.com/mikevocalz/nitro-canvas-in-Vision/blob/decax9-three-panel/package.json).
+**[U10]** Canvas bridge manifest; observed 0.0.1 and broad Nitro/native peer ranges; pin implementation toolchain. [Open source](https://github.com/mikevocalz/nitro-canvas-in-Vision/blob/2bd37ecb67e182c659ab637ce9d50f6766f1aff6/package.json).
 
 **[U11]** User ViroCore fork; native C++ renderer responsibilities and separate upstream relationship. [Open source](https://github.com/mikevocalz/virocore/blob/main/README.md).
 
@@ -974,9 +974,9 @@ Sources are primary vendor/source references unless explicitly described as a hi
 
 **[G03]** React Native WebGPU — Native APIs. Threading, native textures and external Dawn device compatibility. [Open source](https://wcandillon.github.io/react-native-webgpu/docs/getting-started/native-api).
 
-**[R01]** User fork — ViroBase.tsx, branch surfaced as decax9-three-panel. Same-day source read; blob a5ae2edef02c9d3d988a66232f73966376e77994. [Open source](https://github.com/mikevocalz/viro/blob/decax9-three-panel/components/ViroBase.tsx).
+**[R01]** User fork — ViroBase.tsx, branch surfaced as the host-app branch (commit `2bb0b5a`). Same-day source read; blob a5ae2edef02c9d3d988a66232f73966376e77994. [Open source](https://github.com/mikevocalz/viro/blob/2bb0b5abbc707810ae2b49221917a80c7ee50b41/components/ViroBase.tsx).
 
-**[R02]** User fork — ViroRivePanel.tsx, branch surfaced as decax9-three-panel. Same-day source read; blob 293411a25502fe8af5aaa75e0b4751eb3a3c100c. [Open source](https://github.com/mikevocalz/viro/blob/decax9-three-panel/components/ViroRivePanel.tsx).
+**[R02]** User fork — ViroRivePanel.tsx, branch surfaced as the host-app branch (commit `2bb0b5a`). Same-day source read; blob 293411a25502fe8af5aaa75e0b4751eb3a3c100c. [Open source](https://github.com/mikevocalz/viro/blob/2bb0b5abbc707810ae2b49221917a80c7ee50b41/components/ViroRivePanel.tsx).
 
 **[R03]** User fork — expo-pico spatial index.ts. Same-day source read; blob a353070ee3cccbb87558e3944431776bf1d4c0f1. [Open source](https://github.com/mikevocalz/expo-pico/blob/main/packages/expo-pico-spatial/src/index.ts).
 
@@ -1072,8 +1072,8 @@ Sources are primary vendor/source references unless explicitly described as a hi
 [G01]: https://rive.app/docs/runtimes/cpp/rendering-loop
 [G02]: https://rive.app/docs/runtimes/cpp/external-renderer
 [G03]: https://wcandillon.github.io/react-native-webgpu/docs/getting-started/native-api
-[R01]: https://github.com/mikevocalz/viro/blob/decax9-three-panel/components/ViroBase.tsx
-[R02]: https://github.com/mikevocalz/viro/blob/decax9-three-panel/components/ViroRivePanel.tsx
+[R01]: https://github.com/mikevocalz/viro/blob/2bb0b5abbc707810ae2b49221917a80c7ee50b41/components/ViroBase.tsx
+[R02]: https://github.com/mikevocalz/viro/blob/2bb0b5abbc707810ae2b49221917a80c7ee50b41/components/ViroRivePanel.tsx
 [R03]: https://github.com/mikevocalz/expo-pico/blob/main/packages/expo-pico-spatial/src/index.ts
 [R04]: https://github.com/mikevocalz/expo-pico/blob/main/packages/expo-pico-spatial/src/types.ts
 [R05]: https://github.com/callstack/react-native-meta-horizon-os/commit/76ac1077bd56f77208db4cf9dd0b76f5e8dba497
@@ -1101,13 +1101,13 @@ Sources are primary vendor/source references unless explicitly described as a hi
 [U01]: https://github.com/ReactVision/viro/blob/main/package.json
 [U02]: https://github.com/ReactVision/viro/releases/latest
 [U03]: https://github.com/ReactVision/viro/blob/main/CHANGELOG.md
-[U04]: https://github.com/mikevocalz/viro/blob/decax9-three-panel/package.json
+[U04]: https://github.com/mikevocalz/viro/blob/2bb0b5abbc707810ae2b49221917a80c7ee50b41/package.json
 [U05]: https://github.com/ReactVision/viro-web-renderer/blob/main/README.md
 [U06]: https://github.com/ReactVision/viro-web-renderer/blob/main/src/ViroWebRenderer.ts
 [U07]: https://github.com/ReactVision/viro-web-renderer/blob/main/package.json
 [U08]: https://viro-community.readme.io/docs/visionos-setup-guide
 [U09]: https://github.com/mikevocalz/expo-pico/blob/main/README.md
-[U10]: https://github.com/mikevocalz/nitro-canvas-in-Vision/blob/decax9-three-panel/package.json
+[U10]: https://github.com/mikevocalz/nitro-canvas-in-Vision/blob/2bd37ecb67e182c659ab637ce9d50f6766f1aff6/package.json
 [U11]: https://github.com/mikevocalz/virocore/blob/main/README.md
 [MW01]: https://developers.meta.com/horizon/downloads/package/immersive-web-sdk/v1.0/?view=full_width
 [MW02]: https://developers.meta.com/horizon/documentation/iwsdk/guides/overview/

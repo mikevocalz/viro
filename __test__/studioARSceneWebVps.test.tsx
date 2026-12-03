@@ -23,6 +23,9 @@ jest.mock("../components/ViroDirectionalLight.web", () => ({
 jest.mock("../components/AR/ViroARPlane.web", () => ({
   ViroARPlane: "ViroARPlane",
 }));
+jest.mock("../components/AR/ViroARPlaneSelector", () => ({
+  ViroARPlaneSelector: "ViroARPlaneSelector",
+}));
 jest.mock("../components/AR/ViroARScene.web", () => ({
   ViroARScene: "ViroARScene",
 }));
@@ -44,6 +47,7 @@ jest.mock("../components/Material/ViroMaterials", () => ({
 const mockSession = {
   cameraPose: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] },
 };
+const mockAR: { session: typeof mockSession | null } = { session: mockSession };
 jest.mock("../components/Web/ViroWebContext", () => {
   const sceneApi = {
     getNodeWorldPosition: () => null,
@@ -51,7 +55,10 @@ jest.mock("../components/Web/ViroWebContext", () => {
     setCollisionHandler: () => {},
   };
   return {
-    useViroAR: () => ({ session: mockSession }),
+    useViroAR: () => ({
+      session: mockAR.session,
+      trackingState: require("@reactvision/viro-web-renderer").ViroTrackingState.Normal,
+    }),
     useViroScene: () => sceneApi,
   };
 });
@@ -76,11 +83,13 @@ import TestRenderer, {
   type ReactTestInstance,
   type ReactTestRenderer,
 } from "react-test-renderer";
-import { Alert } from "react-native";
 import { StudioARScene } from "../components/Studio/StudioARScene.web";
 import { StudioPlacementStore } from "../components/Studio/domain/placementStore";
+import { questAlertStore } from "../components/Studio/domain/questAlertStore";
 import { evaluateProximityBindings } from "../components/Studio/domain/proximityBindingsRuntime";
 import { executeOnLoadFunction } from "../components/Studio/domain/sceneNavigationHandler";
+import { useViroScene } from "../components/Web/ViroWebContext";
+import { setCameraView } from "../components/Web/viroDrag";
 import type {
   StudioAsset,
   StudioProximityBinding,
@@ -216,13 +225,13 @@ function sceneData(
 
 let renderer: ReactTestRenderer | undefined;
 
-function render(data: StudioSceneResponse) {
+function render(data: StudioSceneResponse, mode: "ar" | "3d" = "ar") {
   const placementStore = new StudioPlacementStore();
   act(() => {
     renderer = TestRenderer.create(
       <StudioARScene
         sceneData={data}
-        mode="ar"
+        mode={mode}
         placementStore={placementStore}
       />
     );
@@ -242,7 +251,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   onLoadSpy.mockClear();
   evaluateSpy.mockClear();
-  (Alert.alert as jest.Mock).mockClear();
+  questAlertStore.reset();
   jest.spyOn(console, "log").mockImplementation(() => {});
   jest.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -286,7 +295,8 @@ describe("StudioARScene (web) and a scene bound to a VPS location", () => {
         (n) => n.type === "ViroSpatialSound" || n.type === "ViroSound"
       )
     ).toHaveLength(0);
-    expect(Alert.alert).toHaveBeenCalledTimes(1);
+    // On the web the alert goes to the overlay's store, not Alert.alert.
+    expect(questAlertStore.isActive()).toBe(true);
   });
 
   it("leaves an unbound scene's plane assets, on_load, proximity and sounds alone", () => {
@@ -300,5 +310,30 @@ describe("StudioARScene (web) and a scene bound to a VPS location", () => {
     expect(
       renderer!.root.findAll((n) => n.type === "ViroSpatialSound")
     ).toHaveLength(1);
+  });
+});
+
+describe("StudioARScene (web) proximity without an AR session", () => {
+  afterEach(() => {
+    mockAR.session = mockSession;
+  });
+
+  it("measures from the view the navigator publishes, as in the desktop 3d player", () => {
+    mockAR.session = null;
+    const scene = useViroScene();
+    setCameraView(scene, {
+      position: [0, 1.6, 2],
+      orientation: [0, 0, 0, 1],
+      fx: 1,
+      fy: 1,
+      cx: 0,
+      cy: 0,
+      element: {} as HTMLElement,
+    });
+    render(sceneData(null), "3d");
+    act(() => jest.advanceTimersByTime(200));
+    expect(evaluateSpy).toHaveBeenCalled();
+    expect(evaluateSpy.mock.calls[0][0].cameraPosition).toEqual([0, 1.6, 2]);
+    setCameraView(scene, null);
   });
 });

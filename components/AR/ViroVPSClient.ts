@@ -18,6 +18,7 @@ import {
   platformUndelivered,
 } from "./ViroPlatformRegion";
 import { USER_TOKEN_REFUSALS } from "./ViroUserTokens";
+import { studioVpsEndpointAllowed } from "../Studio/domain/vps";
 
 /** Either credential form API.md accepts; always paired with the project id. */
 export type ViroVPSCredentials = (
@@ -90,14 +91,33 @@ export type ViroVPSConnection = {
 const APP_USER_ID = /^[\x21-\x7e]{1,255}$/;
 
 /**
+ * The codes viro itself gives a ViroVPSError, with no status. Any other code
+ * is the server's.
+ */
+export const ViroVPSErrorCodes = Object.freeze({
+  /** No response, or none within the time limit. Also an upload whose transfer lost its connection. */
+  NETWORK_ERROR: "NETWORK_ERROR",
+  CREDENTIALS_UNAVAILABLE: "CREDENTIALS_UNAVAILABLE",
+  INVALID_APP_USER_ID: "INVALID_APP_USER_ID",
+  /** uploadScanRecording()'s options. */
+  BAD_REQUEST: "BAD_REQUEST",
+  /** An address that is not https or the local network, for the app's own credentials. */
+  ENDPOINT_NOT_ALLOWED: "ENDPOINT_NOT_ALLOWED",
+  /** Studio gave out no VPS server address. */
+  VPS_SERVER_NOT_CONFIGURED: "VPS_SERVER_NOT_CONFIGURED",
+  UNSUPPORTED: "UNSUPPORTED",
+  /** The scan's recording is already being uploaded, by this process or an earlier one. */
+  UPLOAD_IN_PROGRESS: "UPLOAD_IN_PROGRESS",
+} as const);
+
+export type ViroVPSErrorCode = (typeof ViroVPSErrorCodes)[keyof typeof ViroVPSErrorCodes];
+
+/**
  * A failed VPS request, or a local step around one (reading the recording,
  * fetching a signed map URL). `code` and `status` are the server's, when the
- * failure came from a response. Codes this package sets, with no status:
- * `NETWORK_ERROR` (no response), `CREDENTIALS_UNAVAILABLE`,
- * `INVALID_APP_USER_ID`, `BAD_REQUEST` (uploadScanRecording()'s options),
- * `VPS_SERVER_NOT_CONFIGURED` (Studio gave out no VPS server address) and
- * `UNSUPPORTED`. Studio answers the same mistakes with the same two codes and
- * status 400.
+ * failure came from a response; otherwise `code` is one of
+ * {@link ViroVPSErrorCodes}, or absent. Studio answers `INVALID_APP_USER_ID`
+ * and `BAD_REQUEST` mistakes with the same codes and status 400.
  *
  * `scanId` is set by uploadScanRecording() when its scan exists on the
  * server but the recording did not arrive: pass it back as
@@ -357,8 +377,24 @@ export type VPSServer = {
   renewToken: RenewToken;
 };
 
+function refusedAddress(name: string, address: string): ViroVPSError {
+  return new ViroVPSError(
+    `${name} ${address} must be https, or http on localhost or a private IP, to be sent the app's credentials; pass credentials to use it anyway`,
+    "ENDPOINT_NOT_ALLOWED"
+  );
+}
+
 /** Where Studio is and as whom to call it, from `connection` and, for what it leaves out, the native layer. */
 export async function resolveVPSStudio(connection: ViroVPSConnection = {}): Promise<VPSStudio> {
+  // The native credentials are the app's own: they go to a custom address only
+  // when it is https or the local network.
+  if (
+    connection.endpoint !== undefined &&
+    connection.credentials === undefined &&
+    !studioVpsEndpointAllowed(connection.endpoint)
+  ) {
+    throw refusedAddress("endpoint", connection.endpoint);
+  }
   const context =
     connection.endpoint !== undefined && connection.credentials !== undefined
       ? null
@@ -451,12 +487,30 @@ export function clearVPSServerAddresses(): void {
 }
 
 /**
+ * `GET /vps/server`: the VPS server address Studio gives out for image search
+ * and server-mode localisation, null when it has none. Asked afresh on every
+ * call, and not checked against the addresses viro sends credentials to.
+ */
+export async function getVPSServerAddress(connection?: ViroVPSConnection): Promise<string | null> {
+  const body = (await vpsStudioFetch(await resolveVPSStudio(connection), "/vps/server", {}, vpsJson)) as {
+    url?: unknown;
+  };
+  return typeof body?.url === "string" && body.url ? body.url : null;
+}
+
+/**
  * The VPS server's base URL and the headers to call it with: the connection's
  * `serverEndpoint`, else the address Studio gives out, kept an hour.
  */
 export async function resolveVPSServer(connection: ViroVPSConnection = {}): Promise<VPSServer> {
   const studio = await resolveVPSStudio(connection);
+  // Credentials the caller did not pass are the native ones, kept to addresses
+  // that are safe to send them to.
+  const ownCredentials = connection.credentials !== undefined;
   if (connection.serverEndpoint) {
+    if (!ownCredentials && !studioVpsEndpointAllowed(connection.serverEndpoint)) {
+      throw refusedAddress("serverEndpoint", connection.serverEndpoint);
+    }
     return {
       base: vpsBaseUrl(connection.serverEndpoint),
       headers: studio.headers,
@@ -464,7 +518,8 @@ export async function resolveVPSServer(connection: ViroVPSConnection = {}): Prom
     };
   }
   const now = Date.now();
-  let known = serverAddresses.get(studio.base);
+  const cacheKey = `${ownCredentials ? "own" : "native"} ${studio.base}`;
+  let known = serverAddresses.get(cacheKey);
   if (!known || now - known.at > SERVER_ADDRESS_TTL_MS) {
     const url = vpsStudioFetch(studio, "/vps/server", {}, vpsJson).then((body) => {
       const address = (body as { url?: unknown })?.url;
@@ -474,13 +529,16 @@ export async function resolveVPSServer(connection: ViroVPSConnection = {}): Prom
           "VPS_SERVER_NOT_CONFIGURED"
         );
       }
+      if (!ownCredentials && !studioVpsEndpointAllowed(address)) {
+        throw refusedAddress("The VPS server address", address);
+      }
       return vpsBaseUrl(address);
     });
     known = { at: now, url };
-    serverAddresses.set(studio.base, known);
+    serverAddresses.set(cacheKey, known);
     // a failed answer is asked again next time
     url.catch(() => {
-      if (serverAddresses.get(studio.base) === known) serverAddresses.delete(studio.base);
+      if (serverAddresses.get(cacheKey) === known) serverAddresses.delete(cacheKey);
     });
   }
   return { base: await known.url, headers: studio.headers, renewToken: studio.renewToken };

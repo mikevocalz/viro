@@ -21,6 +21,8 @@ type FakeSurface = {
 const createdSurfaces: FakeSurface[] = [];
 const createdMaterials: Record<string, unknown>[] = [];
 const deletedMaterials: string[][] = [];
+// nitro-canvas-in-Vision rive.5 returns only the surface id from canvasSource().
+let mockRive5CanvasSource = false;
 
 jest.mock("react-native", () => ({
   AppState: {
@@ -55,11 +57,10 @@ jest.mock("../components/CanvasPanel/nitroCanvas", () => ({
       createdSurfaces.push(surface);
       return surface;
     },
-    canvasSource: (surface: FakeSurface) => ({
-      canvasSource: surface.id,
-      width: surface.width,
-      height: surface.height,
-    }),
+    canvasSource: (surface: FakeSurface) =>
+      mockRive5CanvasSource
+        ? { canvasSource: surface.id }
+        : { canvasSource: surface.id, width: surface.width, height: surface.height },
     createRiveCanvasRuntime: jest.fn(async () => runtimeQueue.shift() ?? {}),
     RiveProducer: class {
       runtime: unknown = null;
@@ -87,7 +88,12 @@ jest.mock("../components/Material/ViroMaterials", () => ({
   },
 }));
 
-import { canvasCorners, useCanvasPanel } from "../components/CanvasPanel/useCanvasPanel";
+import {
+  canvasCorners,
+  canvasTextureValue,
+  NITRO_CANVAS_PRODUCER,
+  useCanvasPanel,
+} from "../components/CanvasPanel/useCanvasPanel";
 import {
   applyBindings,
   bindingFingerprint,
@@ -159,7 +165,7 @@ describe("useCanvasPanel lifecycle", () => {
     const [materials] = createdMaterials;
     const materialName = Object.keys(materials)[0]!;
     expect(materials[materialName]).toMatchObject({
-      diffuseTexture: { canvasSource: 1, width: 960, height: 640 },
+      diffuseTexture: { canvasSource: 1, width: 960, height: 640, producer: "nitro" },
       lightingModel: "Constant",
     });
     expect(producer.attach).toHaveBeenCalledTimes(1);
@@ -308,6 +314,76 @@ describe("useCanvasPanel lifecycle", () => {
   });
 });
 
+describe("useCanvasPanel with rive.5 canvasSource values", () => {
+  afterEach(() => {
+    mockRive5CanvasSource = false;
+  });
+
+  it("adds the surface size the native bridges need to an id-only canvasSource", async () => {
+    mockRive5CanvasSource = true;
+    const harness = mountHarness({
+      producerFactory: () => makeProducer(),
+      resolution: { width: 1024, height: 512 },
+    });
+    await harness.flush();
+    const [materials] = createdMaterials;
+    const materialName = Object.keys(materials!)[0]!;
+    expect((materials![materialName] as { diffuseTexture: object }).diffuseTexture)
+      .toEqual({ canvasSource: 1, width: 1024, height: 512, producer: "nitro" });
+    harness.unmount();
+  });
+
+  it("keeps the corner keys alongside an id-only canvasSource", async () => {
+    mockRive5CanvasSource = true;
+    const harness = mountHarness({
+      producerFactory: () => makeProducer(),
+      resolution: { width: 800, height: 400 },
+      cornerRadius: 0.02,
+      panelSize: { width: 0.8, height: 0.4 },
+    });
+    await harness.flush();
+    const [materials] = createdMaterials;
+    const materialName = Object.keys(materials!)[0]!;
+    expect((materials![materialName] as { diffuseTexture: object }).diffuseTexture).toEqual({
+      canvasSource: 1, width: 800, height: 400,
+      cornerRadius: 0.02, panelWidth: 0.8, panelHeight: 0.4, producer: "nitro",
+    });
+    harness.unmount();
+  });
+});
+
+describe("canvasSource producer tag", () => {
+  // The Android bridge picks the texture mode per value from this key
+  // (CanvasSourceMode.select); a value without it gets the CanvasSurfaces Surface.
+
+  it("is the string the native bridges accept", () => {
+    expect(NITRO_CANVAS_PRODUCER).toBe("nitro");
+  });
+
+  it("tags every value built from a Nitro CanvasSurface", () => {
+    expect(canvasTextureValue({ canvasSource: 7 }, { width: 32, height: 16 }, null))
+      .toEqual({ canvasSource: 7, width: 32, height: 16, producer: "nitro" });
+  });
+
+  it("keeps the tag when the Nitro value carries a producer key of its own", () => {
+    expect(canvasTextureValue({ canvasSource: 7, producer: "other" }, { width: 32, height: 16 }, null))
+      .toMatchObject({ producer: "nitro" });
+  });
+
+  it("tags the material of each panel the hook mounts", async () => {
+    const first = mountHarness({ producerFactory: () => makeProducer(), resolution: { width: 64, height: 64 } });
+    const second = mountHarness({ producerFactory: () => makeProducer(), resolution: { width: 32, height: 32 } });
+    await first.flush();
+    await second.flush();
+    const textures = createdMaterials.flatMap((materials) =>
+      Object.values(materials).map((material) => (material as { diffuseTexture: { producer?: string } }).diffuseTexture));
+    expect(textures).toHaveLength(2);
+    for (const texture of textures) expect(texture.producer).toBe("nitro");
+    first.unmount();
+    second.unmount();
+  });
+});
+
 describe("useCanvasPanel corner radius", () => {
   it("adds cornerRadius and the panel size in meters to the canvasSource value", async () => {
     const harness = mountHarness({
@@ -340,7 +416,7 @@ describe("useCanvasPanel corner radius", () => {
     const [materials] = createdMaterials;
     const materialName = Object.keys(materials!)[0]!;
     expect((materials![materialName] as { diffuseTexture: object }).diffuseTexture)
-      .toEqual({ canvasSource: 1, width: 64, height: 64 });
+      .toEqual({ canvasSource: 1, width: 64, height: 64, producer: "nitro" });
     harness.unmount();
   });
 

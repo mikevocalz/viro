@@ -61,6 +61,15 @@ const ViroCameraModule = withMissingModuleFallback(
   "ViroCameraModule"
 );
 
+/**
+ * How a scene's tracking updates reach the `onTrackingUpdated` prop of the
+ * `ViroARSceneNavigator` rendering it. The value must stay the same function
+ * across renders, or every scene re-renders with the navigator.
+ */
+export const ViroARTrackingRelayContext = React.createContext<
+  (state: ViroTrackingState, reason: ViroTrackingReason) => void
+>(() => {});
+
 type Props = ViroCommonProps & {
   displayPointCloud?: {
     imageSource?: ViroSource;
@@ -121,7 +130,11 @@ type State = {
   activeCameraTag: number | null;
 };
 
+let warnedOnTrackingInitialized = false;
+
 export class ViroARScene extends ViroBase<Props, State> {
+  static contextType = ViroARTrackingRelayContext;
+  declare context: React.ContextType<typeof ViroARTrackingRelayContext>;
   state: State = { activeCameraTag: null };
   onTrackingFirstInitialized = false;
   _unmounting = false;
@@ -245,11 +258,15 @@ export class ViroARScene extends ViroBase<Props, State> {
   _onTrackingUpdated = (
     event: NativeSyntheticEvent<ViroTrackingUpdatedEvent>
   ) => {
-    if (this.props.onTrackingUpdated) {
-      this.props.onTrackingUpdated(
-        event.nativeEvent.state,
-        event.nativeEvent.reason
-      );
+    try {
+      if (this.props.onTrackingUpdated) {
+        this.props.onTrackingUpdated(
+          event.nativeEvent.state,
+          event.nativeEvent.reason
+        );
+      }
+    } finally {
+      this.context?.(event.nativeEvent.state, event.nativeEvent.reason);
     }
 
     // TODO VIRO-3172: Remove in favor of deprecating onTrackingInitialized
@@ -382,20 +399,20 @@ export class ViroARScene extends ViroBase<Props, State> {
   };
 
   /**
-   * Create an AR anchor at the location of a hit test result.
+   * Create a native AR anchor at the location of a hit test result and return
+   * its id and starting transform.
    *
-   * This method creates a persistent AR anchor that will be tracked by the
-   * AR system. The anchor can be used to place virtual content that stays
-   * in place as the user moves around.
-   *
-   * The returned node reference can be passed to a ViroARNode component
-   * to attach 3D content (though ViroARNode is optional and not yet implemented).
+   * Nothing can be attached to this anchor: no component takes the returned
+   * reference, and its transform is not updated afterwards. To keep placed
+   * content in place, render it as a direct child of `ViroARScene` at the hit
+   * position; Viro anchors each direct child to a native anchor once tracking
+   * is normal.
    *
    * Note: Hit test results are only valid for 30 seconds. Call this method
    * soon after performing the hit test.
    *
    * @param hitResult The hit test result to create an anchor from
-   * @returns Promise resolving to an AR node reference, or null if failed
+   * @returns Promise resolving to the anchor's reference, or null if failed
    *
    * @example
    * ```tsx
@@ -407,8 +424,6 @@ export class ViroARScene extends ViroBase<Props, State> {
    *   const nodeRef = await arSceneRef.current.createAnchoredNode(results[0]);
    *
    *   if (nodeRef) {
-   *     // Store reference for later use
-   *     setAnchoredNodeRef(nodeRef);
    *     console.log('Anchor created:', nodeRef.anchorId);
    *   }
    * }
@@ -518,9 +533,12 @@ export class ViroARScene extends ViroBase<Props, State> {
     }
 
     if (this.props.onTrackingInitialized && !this.onTrackingFirstInitialized) {
-      console.warn(
-        "[Viro] ViroARScene.onTrackingInitialized() has been DEPRECATED. Please use onTrackingUpdated() instead."
-      );
+      if (!warnedOnTrackingInitialized) {
+        warnedOnTrackingInitialized = true;
+        console.warn(
+          "[Viro] ViroARScene.onTrackingInitialized() has been DEPRECATED. Please use onTrackingUpdated() instead."
+        );
+      }
     }
 
     return (

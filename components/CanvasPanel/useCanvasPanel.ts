@@ -123,7 +123,7 @@ export function useCanvasPanel<P extends CanvasProducer>(opts: CanvasPanelOpts<P
       const materialName = override ?? `viroCanvasPanel_${surface.id}`;
       resource = { surface, producer, materialName };
       ViroMaterials.createMaterials({ [materialName]: {
-        diffuseTexture: withCorners(requireNitroCanvas().canvasSource(surface), corners),
+        diffuseTexture: canvasTextureValue(requireNitroCanvas().canvasSource(surface), surface, corners),
         diffuseColor: fallbackColor, lightingModel,
         ...(blendMode ? { blendMode } : null),
       } });
@@ -189,6 +189,14 @@ export function useCanvasPanel<P extends CanvasProducer>(opts: CanvasPanelOpts<P
   return state;
 }
 
+/**
+ * The `producer` tag on a canvasSource texture value backed by a Nitro
+ * CanvasSurface. The native bridges reject any other string. A native producer
+ * that subscribes to Viro's `CanvasSurfaces` registry (Android) leaves the key
+ * out.
+ */
+export const NITRO_CANVAS_PRODUCER = "nitro";
+
 type CanvasCorners = { cornerRadius: number; panelWidth: number; panelHeight: number } | null;
 
 /** Validates the corner options; throws before any native resource exists. */
@@ -204,11 +212,31 @@ export function canvasCorners(radius: number, panelWidth?: number, panelHeight?:
   return { cornerRadius: radius, panelWidth: panelWidth!, panelHeight: panelHeight! };
 }
 
-/** Adds the corner keys the Android bridge reads to the canvasSource texture value. */
-function withCorners(source: unknown, corners: CanvasCorners): unknown {
-  if (!corners) return source;
+/**
+ * The diffuseTexture value the native bridges read: the producer's canvasSource
+ * value, the surface size, the corner keys and `producer: "nitro"`.
+ * nitro-canvas-in-Vision rive.5 returns only `{ canvasSource: id }`, so the size
+ * comes from the surface.
+ *
+ * The tag tells the bridges that a Nitro CanvasSurface backs this id. On Android
+ * it selects the Nitro path (lookup by id on rive.5, the reflection Surface on
+ * rive.4); a value without it gets a Viro-owned Surface through `CanvasSurfaces`
+ * for native producers. It is set last, so a value from Nitro cannot change it.
+ */
+export function canvasTextureValue(
+  source: unknown,
+  surface: Pick<CanvasSurface, "width" | "height">,
+  corners: CanvasCorners
+): Record<string, unknown> {
   if (source === null || typeof source !== "object") {
-    throw new Error("canvasSource(surface) did not return an object; cannot attach cornerRadius");
+    throw new Error("canvasSource(surface) did not return an object");
   }
-  return { ...(source as Record<string, unknown>), ...corners };
+  const value = source as Record<string, unknown>;
+  return {
+    width: surface.width,
+    height: surface.height,
+    ...value,
+    ...(corners ?? null),
+    producer: NITRO_CANVAS_PRODUCER,
+  };
 }
