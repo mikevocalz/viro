@@ -5,7 +5,6 @@ on:
     branches:
       - main
       - upgrade/viro-3.0.1
-      - decax9-three-panel
       - feat/xr-platform-foundation
       - feat/cross-platform-spatial-layout
       - feat/meta-vr-glasses-target
@@ -13,7 +12,6 @@ on:
   pull_request:
     branches:
       - main
-      - decax9-three-panel
   workflow_dispatch:
 
 permissions:
@@ -60,10 +58,12 @@ jobs:
       - name: Config plugin loads under plain Node require
         run: npm run test:plugin-load
 
-      # Consumers link this repo straight from git, so the committed
-      # dist/plugins is what expo prebuild loads.
-      - name: Committed dist/plugins matches the build
-        run: git diff --exit-code -- dist/plugins
+      # dist/ is gitignored. A git install (github:mikevocalz/viro#<ref>)
+      # gets dist/ from the `prepare` script, which npm runs on the cloned
+      # repo before packing it. A tracked dist/ file would be stale the
+      # moment the sources change, so fail if one gets committed.
+      - name: dist/ is not tracked
+        run: test -z "$(git ls-files dist)"
 
       - name: Pack smoke test
         run: npm pack --dry-run
@@ -77,3 +77,34 @@ jobs:
           path: |
             dist/
             package-lock.json
+
+  bridge-jvm:
+    # JVM unit tests of the Android bridge (payload builders such as
+    # HandUpdatePayload). No device, emulator or native library involved.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install public dependencies
+        run: npm ci
+
+      - name: Generate the autolinking config
+        run: |
+          mkdir -p android/.gradle
+          npx react-native config > android/.gradle/autolinking.json
+
+      - name: Bridge unit tests
+        working-directory: android
+        run: ./gradlew -PnodeExecutable="$(command -v node)" :viro_bridge:testDebugUnitTest --console=plain

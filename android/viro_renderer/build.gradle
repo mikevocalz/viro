@@ -18,9 +18,11 @@ android {
 }
 
 dependencies {
-    // The embedded AAR's AppCompat resources require this on the shim classpath.
-    api 'androidx.appcompat:appcompat:1.8.0'
     api files('viro_renderer-release.aar')
+    // The AAR's AppTheme extends Theme.AppCompat.Light.DarkActionBar and sets colorPrimary,
+    // colorPrimaryDark and colorAccent, so verify<Variant>Resources needs AppCompat to link it.
+    // virocore's viroreact module, which builds this AAR, declares the same dependency.
+    api 'androidx.appcompat:appcompat:1.8.0'
 }
 
 // AGP 8.12+ refuses to bundle a library AAR that carries direct local .aar

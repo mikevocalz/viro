@@ -34,6 +34,13 @@ export function isMetaOnlyName(name: string | undefined): boolean {
   return name === HEADTRACKING_FEATURE || META_NAME_PREFIXES.some((p) => name.startsWith(p));
 }
 
+/**
+ * Android permissions the plugin strips (tools:node="remove") from Quest
+ * builds only. In a flavored app the marker has to live in the quest manifest,
+ * or it would strip the permission from the phone and PICO APKs as well.
+ */
+const QUEST_ONLY_REMOVALS = ["android.permission.WRITE_EXTERNAL_STORAGE"];
+
 type Attrs = Record<string, string | undefined>;
 type Entry = { $?: Attrs; [key: string]: any };
 type Manifest = AndroidConfig.Manifest.AndroidManifest;
@@ -80,9 +87,13 @@ export function routeMetaEntriesToQuest(
 
   for (const key of ["uses-permission", "uses-feature"]) {
     const entries: Entry[] = m[key] ?? [];
-    const moved = entries.filter((e) => isMetaOnlyName(nameOf(e)));
+    const questOnly = (e: Entry) =>
+      isMetaOnlyName(nameOf(e)) ||
+      (QUEST_ONLY_REMOVALS.includes(nameOf(e) ?? "") && e.$?.["tools:node"] === "remove");
+    const moved = entries.filter(questOnly);
     if (moved.length === 0) continue;
-    setOrDelete(m, key, entries.filter((e) => !isMetaOnlyName(nameOf(e))));
+    setOrDelete(m, key, entries.filter((e) => !questOnly(e)));
+    if (moved.some((e) => e.$?.["tools:node"])) q.$["xmlns:tools"] ??= TOOLS_NS;
     const target: Entry[] = (q[key] ??= []);
     for (const entry of moved) {
       // The quest APK runs only on a headset, so head tracking is required

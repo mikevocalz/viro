@@ -1,4 +1,4 @@
-import type { ImageSourcePropType, HostInstance } from "react-native";
+import type { HostInstance, ImageSourcePropType } from "react-native";
 
 export type ViroSceneDictionary = {
   [val: string]: ViroScene;
@@ -42,9 +42,7 @@ export type ViroScale = [
   number // z position
 ];
 
-export type ViroNativeRef =
-  | HostInstance
-  | null;
+export type ViroNativeRef = HostInstance | null;
 
 export type ViroPhysicsBody = {
   /**

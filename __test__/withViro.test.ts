@@ -1,7 +1,11 @@
 import { describe, expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { withDefaultInfoPlist, withViroTelemetryInfoPlist } from "../plugins/withViroIos";
+import {
+  removeExcludedSimulatorArchitectures,
+  withDefaultInfoPlist,
+  withViroTelemetryInfoPlist,
+} from "../plugins/withViroIos";
 import { withViroAndroid } from "../plugins/withViroAndroid";
 import {
   noInfoPlistDefinitionsAppConfigAfter,
@@ -54,6 +58,7 @@ describe("withViro", () => {
 });
 
 import {
+  addSimulatorX86_64Exclusion,
   applyViroPodfile,
   removeSimulatorArm64Exclusion,
 } from "../plugins/withViroIos";
@@ -151,6 +156,47 @@ describe("removeSimulatorArm64Exclusion", () => {
   });
 });
 
+describe("addSimulatorX86_64Exclusion", () => {
+  const KEY = '"EXCLUDED_ARCHS[sdk=iphonesimulator*]"';
+  const BARE = "EXCLUDED_ARCHS[sdk=iphonesimulator*]";
+
+  test("adds x86_64 to app target configurations and keeps the archs already listed", () => {
+    const section: Record<string, any> = {
+      none: { buildSettings: { PRODUCT_NAME: "App" } },
+      tflite: { buildSettings: { PRODUCT_NAME: "App", [KEY]: '"i386"' } },
+      bare: { buildSettings: { PRODUCT_NAME: "App", [BARE]: "i386" } },
+      already: { buildSettings: { PRODUCT_NAME: "App", [KEY]: '"x86_64"' } },
+      project: { buildSettings: { SDKROOT: "iphoneos" } },
+      none_comment: "Debug",
+    };
+    addSimulatorX86_64Exclusion({ pbxXCBuildConfigurationSection: () => section } as any);
+    expect(section.none.buildSettings[KEY]).toBe('"$(inherited) x86_64"');
+    expect(section.tflite.buildSettings[KEY]).toBe('"$(inherited) i386 x86_64"');
+    expect(section.bare.buildSettings).toEqual({ PRODUCT_NAME: "App", [KEY]: '"$(inherited) i386 x86_64"' });
+    expect(section.already.buildSettings[KEY]).toBe('"$(inherited) x86_64"');
+    expect(section.project.buildSettings).toEqual({ SDKROOT: "iphoneos" });
+  });
+
+  test("gives the same project when run twice", () => {
+    const section: Record<string, any> = {
+      a: { buildSettings: { PRODUCT_NAME: "App", [KEY]: '"i386"' } },
+    };
+    const project = { pbxXCBuildConfigurationSection: () => section } as any;
+    addSimulatorX86_64Exclusion(project);
+    addSimulatorX86_64Exclusion(project);
+    expect(section.a.buildSettings[KEY]).toBe('"$(inherited) i386 x86_64"');
+  });
+
+  test("runs after the arm64 cleanup, so an old arm64 exclusion becomes x86_64", () => {
+    const section: Record<string, any> = {
+      a: { buildSettings: { PRODUCT_NAME: "App", [KEY]: '"arm64"' } },
+    };
+    const project = { pbxXCBuildConfigurationSection: () => section } as any;
+    addSimulatorX86_64Exclusion(removeSimulatorArm64Exclusion(project));
+    expect(section.a.buildSettings[KEY]).toBe('"$(inherited) x86_64"');
+  });
+});
+
 describe("telemetry option", () => {
   const TELEMETRY_META = "com.reactvision.ViroTelemetryEnabled";
 
@@ -211,5 +257,75 @@ describe("telemetry option", () => {
       );
       expect(await telemetryMetaAfter(telemetry, ["false"])).toEqual([]);
     }
+  });
+});
+
+describe("simulator architectures", () => {
+  const KEY = '"EXCLUDED_ARCHS[sdk=iphonesimulator*]"';
+
+  function projectWith(settings: Record<string, string>[]): any {
+    const section: Record<string, unknown> = {};
+    settings.forEach((buildSettings, index) => {
+      section[`ID${index}`] = { isa: "XCBuildConfiguration", buildSettings };
+      section[`ID${index}_comment`] = "Debug";
+    });
+    return { pbxXCBuildConfigurationSection: () => section };
+  }
+
+  test("removes the arm64 exclusion earlier versions wrote, and keeps any other value", () => {
+    const project = projectWith([
+      { PRODUCT_NAME: "app", [KEY]: '"arm64"' },
+      { PRODUCT_NAME: "app", [KEY]: "arm64" },
+      { PRODUCT_NAME: "app", [KEY]: '"x86_64"' },
+      { PRODUCT_NAME: "app" },
+    ]);
+    const section = removeExcludedSimulatorArchitectures(project).pbxXCBuildConfigurationSection();
+    expect(section.ID0.buildSettings).not.toHaveProperty(KEY);
+    expect(section.ID1.buildSettings).not.toHaveProperty(KEY);
+    expect(section.ID2.buildSettings[KEY]).toBe('"x86_64"');
+    expect(section.ID3.buildSettings).toEqual({ PRODUCT_NAME: "app" });
+  });
+});
+
+describe("Quest permissions", () => {
+  async function permissionsAfter(xRMode: string[]) {
+    const props = { android: { xRMode } };
+    const config: any = withViroAndroid(
+      { name: "app", slug: "app", plugins: [["@reactvision/react-viro", props]] } as any,
+      props as any
+    );
+    const result = await config.mods.android.manifest({
+      ...config,
+      modResults: {
+        manifest: {
+          $: {},
+          "uses-permission": [],
+          application: [{ $: {}, activity: [{ "intent-filter": [{ category: [] }] }] }],
+        },
+      },
+      modRequest: {
+        platform: "android",
+        modName: "manifest",
+        projectRoot: "/",
+        platformProjectRoot: "/",
+        introspect: false,
+      },
+    });
+    return result.modResults.manifest["uses-permission"].map((p: any) => p.$);
+  }
+
+  test("a Quest build declares both hand tracking names and removes WRITE_EXTERNAL_STORAGE", async () => {
+    const permissions = await permissionsAfter(["AR", "QUEST"]);
+    expect(permissions).toContainEqual({ "android:name": "com.oculus.permission.HAND_TRACKING" });
+    expect(permissions).toContainEqual({ "android:name": "horizonos.permission.HAND_TRACKING" });
+    expect(permissions).toContainEqual({
+      "android:name": "android.permission.WRITE_EXTERNAL_STORAGE",
+      "tools:node": "remove",
+    });
+  });
+
+  test("a phone build leaves WRITE_EXTERNAL_STORAGE alone", async () => {
+    const names = (await permissionsAfter(["AR"])).map((p: any) => p["android:name"]);
+    expect(names).not.toContain("android.permission.WRITE_EXTERNAL_STORAGE");
   });
 });

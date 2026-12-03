@@ -511,6 +511,7 @@ static void VRTMergeAuthoredMaterialProperties(const std::shared_ptr<VROMaterial
             if(isVideoMaterial) {
                 [materialManager loadVideoTextureForMaterial:materialNameNSString driver:self.driver context:self.context];
             }
+            [materialManager attachCanvasTexturesForMaterial:materialNameNSString driver:self.driver context:self.context];
         }
     }
 }

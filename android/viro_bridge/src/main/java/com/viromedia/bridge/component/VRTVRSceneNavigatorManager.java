@@ -110,6 +110,11 @@ public class VRTVRSceneNavigatorManager extends VRTViroViewGroupManager<VRTVRSce
         navigator.setHasOnExitViroCallback(hasOnExitViroCallback);
     }
 
+    @ReactProp(name = "hasOnHandUpdateCallback", defaultBoolean = false)
+    public void setHasOnHandUpdateCallback(VRTVRSceneNavigator navigator, boolean hasCallback) {
+        navigator.setHasOnHandUpdateCallback(hasCallback);
+    }
+
     @ReactProp(name = "passthroughEnabled", defaultBoolean = false)
     public void setPassthroughEnabled(VRTVRSceneNavigator navigator, boolean enabled) {
         navigator.setPassthroughEnabled(enabled);
@@ -123,6 +128,21 @@ public class VRTVRSceneNavigatorManager extends VRTViroViewGroupManager<VRTVRSce
     @ReactProp(name = "trackingOrigin")
     public void setTrackingOrigin(VRTVRSceneNavigator navigator, String origin) {
         navigator.setTrackingOrigin(origin);
+    }
+
+    @ReactProp(name = "handOcclusion", defaultBoolean = false)
+    public void setHandOcclusion(VRTVRSceneNavigator navigator, boolean enabled) {
+        navigator.setHandOcclusionEnabled(enabled);
+    }
+
+    @ReactProp(name = "handOcclusionMode")
+    public void setHandOcclusionMode(VRTVRSceneNavigator navigator, String mode) {
+        navigator.setHandOcclusionMode(mode);
+    }
+
+    @ReactProp(name = "handOcclusionInflateMm", defaultFloat = 2f)
+    public void setHandOcclusionInflateMm(VRTVRSceneNavigator navigator, float mm) {
+        navigator.setHandOcclusionInflateMm(mm);
     }
 
     @Override

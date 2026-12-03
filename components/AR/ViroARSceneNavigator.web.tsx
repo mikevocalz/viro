@@ -18,13 +18,14 @@
  * follow-up.
  */
 import * as React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
   ViroArSession,
   ViroTrackingState,
   TrackingReason,
   requestDeviceMotionPermission,
   type ViroHandle,
+  type ViroWebRenderer,
   type ViroWebRendererOptions,
   type ViroArSessionOptions,
   type SlamWasmFactory,
@@ -35,13 +36,38 @@ import {
   ViroARContext,
 } from "../Web/ViroWebContext";
 import type { ArPlaneAnchor } from "@reactvision/viro-web-renderer";
-import { useViroWebRenderer } from "../Web/viroRendererHost";
+import {
+  acquireViroWebRenderer,
+  releaseViroWebRenderer,
+} from "../Web/viroRendererHost";
+import { useViroContextRestore } from "../Web/useViroContextRestore";
+import { sessionCameraView, setCameraView } from "../Web/viroDrag";
+import { projectPoint, requireScene, unprojectPoint } from "../Web/viroProjection";
+import { useViroWebCapture } from "../Web/viroCapture";
+import { warnUnsupported } from "../Utilities/ViroUnsupported";
 import { useViroUsagePing } from "../Utilities/ViroUsagePing";
+import { trackingReasonToConstant, trackingStateToConstant } from "../Web/viroTracking";
 import {
   useViroRendererEffects,
   type ViroRendererEffectProps,
 } from "../Web/useViroRendererEffects";
 import { useViroReticle, type ViroReticleProps } from "../Web/useViroReticle";
+import {
+  attachVirtualCamera,
+  virtualAnchors,
+  type ViroVirtualCameraOptions,
+} from "../Web/viroVirtualCamera";
+
+import {
+  jumpToScene,
+  popScenes,
+  pushScene,
+  replaceScene,
+  type WebSceneEntry,
+} from "../Web/webSceneStack";
+import { webRendererStartMessage } from "../Web/viroStartError";
+
+type SceneEntry = { scene: React.ComponentType<any>; passProps?: Record<string, unknown> };
 
 /** AR capture/tuning knobs forwarded to the ViroArSession. */
 type ArOptions = Partial<
@@ -60,23 +86,18 @@ type ArOptions = Partial<
     | "detectPlanes"
     | "maxPlanes"
     | "renderWhileLimited"
+    | "hideContentWhenLost"
     | "playback"
   >
-> & {
-  /**
-   * Hide the scene's content while tracking is lost. Read by
-   * viro-web-renderer 1.1.0 and later, which is not on npm yet; the 1.0.x
-   * renderer this package resolves ignores it. Declared here rather than
-   * picked from ViroArSessionOptions so the package type-checks against 1.0.x.
-   */
-  hideContentWhenLost?: boolean;
-};
+>;
 
 type Props = {
   initialScene: { scene: React.ComponentType<any> };
   viroAppProps?: any;
   /** WASM renderer asset-loading options (bundler/ESM). See Viro3DSceneNavigator.web. */
   webRendererOptions?: Omit<ViroWebRendererOptions, "canvas">;
+  /** Web only: the renderer could not start. See Viro3DSceneNavigator.web. */
+  onWebRendererError?: (error: unknown) => void;
   /**
    * URL to the tracking engine's glue (tinyvio-slam.js), injected as a <script>.
    *
@@ -106,6 +127,22 @@ type Props = {
    * so without motion it never leaves "initializing".
    */
   onMotionUnavailable?: (reason: "denied" | "no-events") => void;
+  /**
+   * Render without a camera or tracking, from a camera the viewer moves (right
+   * or middle drag, the wheel, two fingers). For previewing an AR scene where
+   * there is no camera to track with, such as a desktop browser. No session
+   * starts and no permission is asked for; a floor plane is reported to
+   * ViroARPlane unless `floorY` is null.
+   */
+  virtualCamera?: boolean | ViroVirtualCameraOptions;
+  /** The scene's tracking updates, as its ViroARScene's onTrackingUpdated receives them. */
+  onTrackingUpdated?: (state: number, reason: number) => void;
+  /** "Low" asks the camera for 640x480 unless arOptions sets the feed size. */
+  videoQuality?: "High" | "Low";
+  /** Accepted for parity; the web cannot turn the camera's autofocus off. */
+  autofocus?: boolean;
+  /** Accepted for parity; the web tracker aligns to gravity only. */
+  worldAlignment?: "Gravity" | "GravityAndHeading" | "Camera";
   [key: string]: any;
 } & ViroRendererEffectProps &
   ViroReticleProps;
@@ -209,33 +246,74 @@ function trackingLabel(state: ViroTrackingState): string {
 
 export function ViroARSceneNavigator(props: Props) {
   useViroUsagePing("ar", {
-    detect_planes: props.arOptions?.detectPlanes,
+    detect_planes: props.arOptions?.detectPlanes ?? true,
     facing_mode: props.arOptions?.facingMode,
   });
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const sessionRef = useRef<ViroArSession | null>(null);
-
-  const [started, setStarted] = useState(false);
-  const [starting, setStarting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [tracking, setTracking] = useState<ViroTrackingState>(ViroTrackingState.Unavailable);
-  const [motionMissing, setMotionMissing] = useState(false);
-  const noGravitySinceRef = useRef<number | null>(null);
-  const motionMissingRef = useRef(false);
-  const [anchors, setAnchors] = useState<ArPlaneAnchor[]>([]);
-
-  // One renderer per canvas, kept across StrictMode's unmount/remount and torn
-  // down (render loop included) on a real unmount. See viroRendererHost.
-  const renderer = useViroWebRenderer(canvasRef, props.webRendererOptions, (err) => {
-    console.error("[Viro web AR] failed to initialize renderer:", err);
-    setError("Could not initialize the renderer.");
-  });
+  const capture = useViroWebCapture(canvasRef);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const virtual = props.virtualCamera
+    ? props.virtualCamera === true
+      ? {}
+      : props.virtualCamera
+    : null;
+  const virtualRef = useRef(virtual);
+  virtualRef.current = virtual;
+  const [renderer, setRenderer] = useState<ViroWebRenderer | null>(null);
   useViroRendererEffects(renderer, props);
   useViroReticle(renderer, props);
   const rootNode = useMemo<ViroHandle>(
     () => (renderer ? renderer.scene.getRootNode() : 0),
     [renderer],
   );
+  const sessionRef = useRef<ViroArSession | null>(null);
+
+  const [started, setStarted] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [rendererFailed, setRendererFailed] = useState(false);
+  const [tracking, setTracking] = useState<ViroTrackingState>(ViroTrackingState.Unavailable);
+  const [trackingReason, setTrackingReason] = useState<TrackingReason>(TrackingReason.None);
+  const [motionMissing, setMotionMissing] = useState(false);
+  const noGravitySinceRef = useRef<number | null>(null);
+  const motionMissingRef = useRef(false);
+  const [anchors, setAnchors] = useState<ArPlaneAnchor[]>([]);
+
+  const generation = useViroContextRestore(renderer, () => {
+    // The session tracked into the old renderer's scene.
+    sessionRef.current?.stop();
+    sessionRef.current = null;
+    setRenderer(null);
+    // The camera needs a new start, from a tap as before (or on its own for playback).
+    setStarted(false);
+    setStarting(false);
+  });
+  // One renderer per canvas, kept across StrictMode's unmount/remount and torn
+  // down (render loop included) on a real unmount. See viroRendererHost. A
+  // restored WebGL context bumps the generation, which keys a fresh <canvas>
+  // below, so the next acquire builds a new renderer.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let active = true;
+    acquireViroWebRenderer(canvas, props.webRendererOptions).then(
+      (created) => {
+        if (active) setRenderer(created);
+      },
+      (err) => {
+        console.error("[Viro web AR] failed to initialize renderer:", err);
+        if (!active) return;
+        setError(webRendererStartMessage(err));
+        setRendererFailed(true);
+        props.onWebRendererError?.(err);
+      },
+    );
+    return () => {
+      active = false;
+      releaseViroWebRenderer(canvas);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [generation]);
 
   // The camera session ends with the navigator.
   useEffect(
@@ -255,6 +333,22 @@ export function ViroARSceneNavigator(props: Props) {
     renderer.resize();
     return () => observer.disconnect();
   }, [renderer]);
+
+  const virtualOn = virtual !== null;
+  useEffect(() => {
+    const container = containerRef.current;
+    const opts = virtualRef.current;
+    if (!renderer || !container || !opts) return;
+    setTracking(ViroTrackingState.Normal);
+    return attachVirtualCamera(renderer.scene, container, opts);
+  }, [renderer, virtualOn]);
+
+  const virtualPlanes = virtual?.planes;
+  const virtualFloorY = virtual?.floorY;
+  useEffect(() => {
+    const opts = virtualRef.current;
+    if (renderer && opts) setAnchors(virtualAnchors(opts));
+  }, [renderer, virtualOn, virtualPlanes, virtualFloorY]);
 
   const resolveLoadSlam = useCallback((): ViroArSessionOptions["loadSlam"] => {
     if (props.loadSlam) return props.loadSlam;
@@ -292,12 +386,18 @@ export function ViroARSceneNavigator(props: Props) {
     noGravitySinceRef.current = null;
     motionMissingRef.current = false;
     setMotionMissing(false);
+    const lowVideo =
+      props.videoQuality === "Low" && props.arOptions?.feedWidth === undefined && props.arOptions?.feedHeight === undefined;
     const session = new ViroArSession({
       sceneApi: renderer.scene,
       loadSlam: resolveLoadSlam(),
+      ...(lowVideo ? { feedWidth: 640, feedHeight: 480 } : null),
       ...props.arOptions,
+      // Native detects horizontal and vertical planes unless anchorDetectionTypes narrows them.
+      detectPlanes: props.arOptions?.detectPlanes ?? true,
       onStatus: (state, _quality, detail) => {
         setTracking(state);
+        setTrackingReason(detail?.reason ?? TrackingReason.None);
         // Granted is not the same as arriving: some browsers grant and then
         // deliver nothing. NoGravity past a few seconds means no IMU at all.
         if (detail?.reason === TrackingReason.NoGravity) {
@@ -343,9 +443,48 @@ export function ViroARSceneNavigator(props: Props) {
     started,
     resolveLoadSlam,
     props.arOptions,
+    props.videoQuality,
     props.onSessionReady,
     props.onMotionUnavailable,
   ]);
+
+  // The state is debounced and the reason is not, and the virtual camera sets
+  // Normal without a session: a reason only ever qualifies a degraded state.
+  const reportedReason = tracking === ViroTrackingState.Normal ? TrackingReason.None : trackingReason;
+
+  // Native relays the top scene's updates; only the top scene is mounted here.
+  const trackingConst = trackingStateToConstant(tracking);
+  const reasonConst = trackingReasonToConstant(reportedReason);
+  const onTrackingUpdatedRef = useRef(props.onTrackingUpdated);
+  onTrackingUpdatedRef.current = props.onTrackingUpdated;
+  useEffect(() => {
+    onTrackingUpdatedRef.current?.(trackingConst, reasonConst);
+  }, [trackingConst, reasonConst]);
+
+  useEffect(() => {
+    if (props.autofocus === false) {
+      warnUnsupported("ViroARSceneNavigator autofocus={false}", "the web", "Browsers keep the camera's own focus mode.");
+    }
+  }, [props.autofocus]);
+  useEffect(() => {
+    if (props.worldAlignment && props.worldAlignment !== "Gravity") {
+      warnUnsupported(
+        `ViroARSceneNavigator worldAlignment="${props.worldAlignment}"`,
+        "the web",
+        "The web tracker aligns the world to gravity only.",
+      );
+    }
+  }, [props.worldAlignment]);
+
+  // What dragging casts its rays through once the session runs; the virtual
+  // camera publishes its own.
+  useEffect(() => {
+    const session = sessionRef.current;
+    const canvas = canvasRef.current;
+    if (!started || !renderer || !session || !canvas) return;
+    setCameraView(renderer.scene, sessionCameraView(session, canvas));
+    return () => setCameraView(renderer.scene, null);
+  }, [started, renderer]);
 
   // Replay starts on its own. The button exists to satisfy a browser that will
   // not open a camera without a gesture; there is no camera here, and a preview
@@ -359,34 +498,89 @@ export function ViroARSceneNavigator(props: Props) {
     }
   }, [props.arOptions?.playback, renderer, rootNode, started, starting, startAR]);
 
-  const SceneComponent = props.initialScene?.scene;
-
+  // Only the top scene is mounted; native keeps the others, but nothing here
+  // can show them while they are covered.
+  const [history, setHistory] = useState<WebSceneEntry[]>(() =>
+    props.initialScene?.scene
+      ? [{ key: "initial", scene: props.initialScene.scene, passProps: (props.initialScene as SceneEntry).passProps }]
+      : [],
+  );
   const sceneNavigator = {
-    push: () => {},
-    pop: () => {},
-    popN: () => {},
-    jump: () => {},
-    replace: () => {},
+    push: (a?: unknown, b?: unknown) => setHistory((h) => pushScene(h, a, b)),
+    replace: (a?: unknown, b?: unknown) => setHistory((h) => replaceScene(h, a, b)),
+    jump: (a?: unknown, b?: unknown) => setHistory((h) => jumpToScene(h, a, b)),
+    pop: () => setHistory((h) => popScenes(h, 1)),
+    popN: (n: number) => setHistory((h) => popScenes(h, n)),
+    // Restarting the tracker is the only reset it has: a new world origin at the
+    // camera, and its planes gone with the old one.
+    resetARSession: (resetTracking?: boolean, removeAnchors?: boolean) => {
+      const session = sessionRef.current;
+      if (!session || !started || props.arOptions?.playback) return;
+      if (!resetTracking) {
+        if (removeAnchors) {
+          warnUnsupported(
+            "resetARSession with removeAnchors but not resetTracking",
+            "the web",
+            "The tracker keeps its planes until tracking is reset.",
+          );
+        }
+        return;
+      }
+      session.stop();
+      setAnchors([]);
+      setTracking(ViroTrackingState.Unavailable);
+      setTrackingReason(TrackingReason.None);
+      session.start().catch(() => {
+        // onError has reported it and marked the session stopped.
+        if (sessionRef.current === session) sessionRef.current = null;
+      });
+    },
+    setWorldOrigin: () =>
+      warnUnsupported("setWorldOrigin", "the web", "The web tracker cannot move its world origin."),
+    project: async (point: number[]) => projectPoint(requireScene(renderer), point),
+    unproject: async (point: number[]) => unprojectPoint(requireScene(renderer), point),
+    takeScreenshot: capture.takeScreenshot,
+    startVideoRecording: capture.startVideoRecording,
+    stopVideoRecording: capture.stopVideoRecording,
     viroAppProps: props.viroAppProps ?? {},
   };
+  useImperativeHandle(props.ref, () => ({ arSceneNavigator: sceneNavigator, sceneNavigator }));
+  const top = history[history.length - 1];
+  const SceneComponent = top?.scene;
 
   return (
-    <div style={containerStyle}>
-      <canvas ref={canvasRef} style={canvasStyle} />
+    <div ref={containerRef} style={containerStyle}>
+      <canvas key={generation} ref={canvasRef} style={canvasStyle} />
 
       {renderer && rootNode && SceneComponent ? (
         <ViroRendererContext.Provider value={renderer}>
           <ViroARContext.Provider
-            value={{ session: sessionRef.current, anchors, trackingState: tracking }}
+            value={{
+              session: sessionRef.current,
+              anchors,
+              trackingState: tracking,
+              trackingReason: reportedReason,
+              playback: !!props.arOptions?.playback,
+            }}
           >
             <ViroParentNodeContext.Provider value={rootNode}>
-              <SceneComponent sceneNavigator={sceneNavigator} {...props.viroAppProps} />
+              {/* Under both names, as the Quest and visionOS hosts do: native
+                  scenes reach for `arSceneNavigator`. The methods the web
+                  cannot run stay absent rather than stubbed, because callers
+                  feature-test them (`nav?.resolveCloudAnchor`). */}
+              <SceneComponent
+                key={top.key}
+                sceneNavigator={sceneNavigator}
+                arSceneNavigator={sceneNavigator}
+                {...props.viroAppProps}
+                {...top.passProps}
+              />
             </ViroParentNodeContext.Provider>
           </ViroARContext.Provider>
         </ViroRendererContext.Provider>
       ) : null}
 
-      {started ? (
+      {virtual ? null : started ? (
         <div style={statusStyle}>
           {motionMissing && !props.arOptions?.renderWhileLimited
             ? MOTION_MISSING
@@ -395,15 +589,19 @@ export function ViroARSceneNavigator(props: Props) {
       ) : (
         <div style={overlayStyle}>
           {error ? <div style={{ color: "#ff8080" }}>{error}</div> : null}
-          <div>{props.startLabel ?? "AR needs access to your camera."}</div>
-          <button
-            type="button"
-            style={buttonStyle}
-            disabled={!renderer || starting}
-            onClick={startAR}
-          >
-            {starting ? "Starting…" : "Start AR"}
-          </button>
+          {rendererFailed ? null : (
+            <>
+              <div>{props.startLabel ?? "AR needs access to your camera."}</div>
+              <button
+                type="button"
+                style={buttonStyle}
+                disabled={!renderer || starting}
+                onClick={startAR}
+              >
+                {starting ? "Starting…" : "Start AR"}
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>

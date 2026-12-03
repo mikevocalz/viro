@@ -16,11 +16,11 @@ android {
     }
 
     defaultConfig {
-        minSdkVersion 24
-        targetSdkVersion 33
+        minSdk 24
         versionCode 1
         versionName "1.0"
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        consumerProguardFiles 'consumer-rules.pro'
 
         // Add build config for New Architecture detection
         buildConfigField("boolean", "IS_NEW_ARCHITECTURE_ENABLED", isNewArchitectureEnabled().toString())
@@ -95,7 +95,14 @@ dependencies {
 
     implementation 'androidx.appcompat:appcompat:1.8.0'
     testImplementation 'junit:junit:4.13.2'
-    implementation 'com.google.ar:core:1.43.0'
+    // HandUpdatePayloadTest builds the onHandUpdate payload with JavaOnlyMap /
+    // JavaOnlyArray and reads the renderer's ViroViewOpenXR.HandJoints layout.
+    testImplementation("com.facebook.react:react-android:${reactNativeVersion}")
+    testImplementation files('../viro_renderer/main-classes/viro-renderer-main-classes.jar')
+    // compileOnly: the bridge compiles against the renderer's ARCore types but never
+    // ships ARCore itself. An app gets it from :arcore_client, which the Expo plugin
+    // adds only when xRMode includes AR.
+    compileOnly 'com.google.ar:core:1.43.0'
     // Required for ARCore Geospatial API
     implementation 'com.google.android.gms:play-services-location:21.4.0'
     implementation project(':gvr_common')
@@ -105,6 +112,15 @@ dependencies {
     // jar — the same renderer surface the shipped bridge AAR was built
     // against. Bridge code paths that reach main-only symbols (cloud anchors,
     // scan callbacks) stay inert on the Pico renderer.
+    // Paired releases put the selected renderer's actual classes first. Keep the
+    // full compatibility JAR as a fallback; never replace it with a PICO-only jar.
+    if (project.hasProperty('viroRendererClassesJar')) {
+        def selectedRendererClasses = file(project.property('viroRendererClassesJar'))
+        if (!selectedRendererClasses.isFile()) {
+            throw new GradleException("viroRendererClassesJar does not exist: ${selectedRendererClasses}")
+        }
+        compileOnly files(selectedRendererClasses)
+    }
     compileOnly files('../viro_renderer/main-classes/viro-renderer-main-classes.jar')
     implementation 'com.google.android.exoplayer:exoplayer:2.19.1'
     implementation 'com.google.protobuf.nano:protobuf-javanano:3.1.0'

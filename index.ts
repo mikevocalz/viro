@@ -96,10 +96,29 @@ import {
   fetchAssetBytes,
   getLocationSemanticDownload,
   fetchLocationSemanticObjects,
+  getLocationFileDownload,
+  getScanFileDownload,
 } from "./components/AR/ViroVPSMapDownload";
+import {
+  listLocations,
+  getLocation,
+  createLocation,
+  renameLocation,
+  deleteLocation,
+  listScans,
+} from "./components/AR/ViroVPSLocations";
 import { queryLocationsByImage } from "./components/AR/ViroVPSQuery";
-import { uploadScanRecording, getScan } from "./components/AR/ViroVPSScanUpload";
-import { ViroVPSError } from "./components/AR/ViroVPSClient";
+import { uploadScanRecording, getScan, deleteScan } from "./components/AR/ViroVPSScanUpload";
+import { ViroVPSError, ViroVPSErrorCodes, getVPSServerAddress } from "./components/AR/ViroVPSClient";
+import {
+  createViroCaptureGuidance,
+  createViroCaptureHitSampler,
+  nearestHitDistance,
+  VIRO_CAPTURE_HINTS,
+  VIRO_CAPTURE_RULES,
+} from "./components/AR/ViroCaptureGuidance";
+import { useViroCaptureGuidance } from "./components/hooks/useViroCaptureGuidance";
+import { useViroTrackingReady } from "./components/hooks/useViroTrackingReady";
 import { createUserTokenCredentials } from "./components/AR/ViroUserTokenCredentials";
 import { ViroARScene } from "./components/AR/ViroARScene";
 import { ViroARSceneNavigator } from "./components/AR/ViroARSceneNavigator";
@@ -151,6 +170,11 @@ export type {
   ViroMapCameraState,
   ViroMapCameraOptions,
 } from "./components/useViroMapCamera";
+export type {
+  ViroAnimationChain,
+  ViroAnimationDict,
+  ViroRegisterableAnimation,
+} from "./components/Animation/ViroAnimations";
 export type { ViroARCloudAnchorProps } from "./components/AR/ViroARCloudAnchor";
 export type { ViroSharedFrameProps } from "./components/AR/ViroSharedFrame";
 export type {
@@ -181,6 +205,9 @@ export type {
   ViroVPSScanTarget,
   ViroVPSScan,
   ViroVPSScanOutput,
+  ViroVPSMeshQuality,
+  ViroVPSScanQuality,
+  ViroVPSMeshConfidence,
   ViroVPSScanUploadOptions,
 } from "./components/AR/ViroVPSScanUpload";
 export type {
@@ -189,7 +216,32 @@ export type {
   ViroVPSCredentialsProvider,
   ViroVPSCredentialsRequest,
   ViroVPSCredentialsSource,
+  ViroVPSErrorCode,
 } from "./components/AR/ViroVPSClient";
+export type {
+  ViroVPSLocation,
+  ViroVPSActiveScanSummary,
+  ViroVPSLocationPage,
+  ViroVPSScanPage,
+  ViroVPSPageOptions,
+} from "./components/AR/ViroVPSLocations";
+export type {
+  ViroCaptureHint,
+  ViroCaptureRules,
+  ViroCaptureGuidance,
+  ViroCaptureGuidanceState,
+  ViroCaptureHitResult,
+  ViroCaptureHitSampler,
+  ViroCaptureHitSamplerOptions,
+} from "./components/AR/ViroCaptureGuidance";
+export type {
+  ViroCaptureGuidanceOptions,
+  ViroCaptureGuidanceResult,
+} from "./components/hooks/useViroCaptureGuidance";
+export type {
+  ViroTrackingReadyOptions,
+  ViroTrackingReadyResult,
+} from "./components/hooks/useViroTrackingReady";
 export type {
   ViroUserToken,
   ViroUserTokenCredentials,
@@ -416,6 +468,8 @@ import {
   ViroGeospatialAnchorProvider,
   ViroEarthTrackingState,
   ViroRecordingStatus,
+  ViroRecordingOptions,
+  ViroRecordingResult,
   ViroVPSAvailability,
   ViroGeospatialAnchorType,
   ViroQuaternion,
@@ -544,7 +598,25 @@ export {
   queryLocationsByImage,
   uploadScanRecording,
   getScan,
+  deleteScan,
+  getLocationFileDownload,
+  getScanFileDownload,
+  listLocations,
+  getLocation,
+  createLocation,
+  renameLocation,
+  deleteLocation,
+  listScans,
+  getVPSServerAddress,
   ViroVPSError,
+  ViroVPSErrorCodes,
+  createViroCaptureGuidance,
+  createViroCaptureHitSampler,
+  nearestHitDistance,
+  VIRO_CAPTURE_HINTS,
+  VIRO_CAPTURE_RULES,
+  useViroCaptureGuidance,
+  useViroTrackingReady,
   createUserTokenCredentials,
   ViroARScene,
   ViroARSceneNavigator,
@@ -747,6 +819,8 @@ export {
   ViroGeospatialAnchorProvider,
   ViroEarthTrackingState,
   ViroRecordingStatus,
+  ViroRecordingOptions,
+  ViroRecordingResult,
   ViroVPSAvailability,
   ViroGeospatialAnchorType,
   ViroQuaternion,

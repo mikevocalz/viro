@@ -32,6 +32,7 @@ import {
   ViroUsagePingSuppressed,
 } from "./Utilities/ViroUsagePing";
 import type { Viro3DPoint } from "./Types/ViroUtils";
+import type { ViroTrackingReason, ViroTrackingState } from "./Types/ViroEvents";
 
 const ViroSceneNavigatorModule = NativeModules.VRTSceneNavigatorModule as
   | {
@@ -166,6 +167,8 @@ type Props = ViewProps & {
   numberOfTrackedImages?: number;
   /** AR depth/people occlusion. Flows via ...rest to ViroARSceneNavigator. */
   occlusionMode?: "peopleOnly" | "depthBased";
+  /** See ViroARSceneNavigator's `onTrackingUpdated`. Not relayed on Quest or visionOS. */
+  onTrackingUpdated?: (state: ViroTrackingState, reason: ViroTrackingReason) => void;
 
   // ── Forwarded to ViroVRSceneNavigator (Android OpenXR via bridge) ──────────
   vrModeEnabled?: boolean;
@@ -177,6 +180,18 @@ type Props = ViewProps & {
    * physical floor). See ViroVRSceneNavigator.trackingOrigin.
    */
   trackingOrigin?: "eye" | "floor";
+  /**
+   * Quest passthrough hand occlusion: real hands show through virtual content.
+   * Needs `passthroughEnabled` and `handTrackingEnabled`; otherwise a no-op.
+   * Defaults to false. Like the other Quest flags it is read when the headset
+   * view launches; to toggle it while the VR scene is running, call
+   * `VRModuleOpenXR.setHandOcclusion(viewTag, enabled)`.
+   */
+  handOcclusion?: boolean;
+  /** Hand occlusion geometry. `"mesh"` (default; falls back to capsules natively) or `"capsules"`. */
+  handOcclusionMode?: "capsules" | "mesh";
+  /** Hand occluder inflation past the tracked hand, in millimetres. Defaults to 2. */
+  handOcclusionInflateMm?: number;
   onExitViro?: () => void;
 
   // ── Android OpenXR panel ───────────────────────────────────────────────────
@@ -215,6 +230,11 @@ type Props = ViewProps & {
   visionOSImmersionStyle?: ImmersiveSpaceStyle;
 
   // ── Common ─────────────────────────────────────────────────────────────────
+  /**
+   * Handed to the scene as `arSceneNavigator.viroAppProps` (and `sceneNavigator.viroAppProps`)
+   * on every platform. On Quest the scene runs in VRActivity, a separate React root, and the
+   * props cross the bridge on every change, so a new object reaches the scene there too.
+   */
   viroAppProps?: any;
   hdrEnabled?: boolean;
   pbrEnabled?: boolean;
@@ -253,7 +273,8 @@ type Props = ViewProps & {
  * `multisamplingEnabled`) reach ViroARSceneNavigator as props and
  * ViroVRSceneNavigator on Quest via the intent bridge. visionOS gets neither:
  * ViroSceneNavigator does not take them. `passthroughEnabled`, `vrModeEnabled`
- * and `handTrackingEnabled` are Android OpenXR options and go over the bridge alone.
+ * and `handTrackingEnabled` are Android OpenXR options and go over the bridge alone;
+ * the `handOcclusion*` props take effect on Quest only.
  */
 export const ViroXRSceneNavigator = React.forwardRef<unknown, Props>(
   function ViroXRSceneNavigator(props, ref) {
@@ -278,6 +299,9 @@ export const ViroXRSceneNavigator = React.forwardRef<unknown, Props>(
       passthroughEnabled,
       handTrackingEnabled,
       trackingOrigin,
+      handOcclusion,
+      handOcclusionMode,
+      handOcclusionInflateMm,
       onExitViro,
       debug,
       renderQuestPanel,
@@ -457,6 +481,14 @@ export const ViroXRSceneNavigator = React.forwardRef<unknown, Props>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // On Quest, PICO and Android XR the scene runs under VRActivity, a separate React
+    // root, so viroAppProps cross over the bridge. Published on every change, as a
+    // phone scene sees each new object.
+    const questAppProps = (rest as { viroAppProps?: unknown }).viroAppProps;
+    React.useEffect(() => {
+      if (isXRHeadset) VRQuestNavigatorBridge.setAppProps(questAppProps);
+    }, [questAppProps]);
+
     // On Android OpenXR: register the intent (scene + renderer config)
     // then launch VRActivity. Only on mount; renderQuestPanel says why it
     // is not relaunched.
@@ -479,6 +511,9 @@ export const ViroXRSceneNavigator = React.forwardRef<unknown, Props>(
             passthroughEnabled,
             handTrackingEnabled,
             trackingOrigin,
+            handOcclusion,
+            handOcclusionMode,
+            handOcclusionInflateMm,
             onExitViro,
             debug,
           });

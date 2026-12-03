@@ -172,7 +172,9 @@ function asCallback<T>(value: unknown): T | undefined {
 const lookupRegisteredAnimation: ViroSpecsAnimationLookup = (name) => {
   const registered = ViroAnimations.getRegisteredAnimation(name);
   if (registered === undefined) return undefined;
-  if (Array.isArray(registered)) return "chain";
+  // An array is a chain; a string names another registered animation, which
+  // the native side resolves as a one-step chain.
+  if (Array.isArray(registered) || typeof registered === "string") return "chain";
   return registered;
 };
 

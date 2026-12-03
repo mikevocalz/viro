@@ -13,7 +13,9 @@ import {
 import type { ExpoConfig } from "@expo/config-types";
 import fs from "fs";
 import path from "path";
+import { removeGeneratedBlock, wrapGeneratedBlock } from "./util/generatedBlock";
 import { insertLinesHelper } from "./util/insertLinesHelper";
+import { resolveViroOptions } from "./util/viroPluginOptions";
 import {
   assertOneLauncherTileOnDisk,
   removeMainActionFromActivity,
@@ -37,25 +39,41 @@ import {
 } from "./util/openxrRenderQuality";
 import { ViroConfigurationOptions, XrMode } from "./withViro";
 import { assertMetaVrGlassesXrMode, resolveMetaDefaultDeviceTargets } from "./metaTargeting";
-const XR_MODES: readonly XrMode[] = ["AR", "GVR", "OVR_MOBILE", "QUEST", "PICO", "ANDROID_XR"];
 
-function resolveXrModes(config: ExpoConfig, props?: ViroConfigurationOptions): XrMode[] {
-  const entry = config.plugins?.find(
-    (plugin) => Array.isArray(plugin) && plugin[0] === "@reactvision/react-viro"
-  );
-  const configured = props?.android?.xRMode ??
-    (Array.isArray(entry) ? (entry[1] as ViroConfigurationOptions)?.android?.xRMode : undefined) ??
-    ["AR", "GVR"];
-  const modes = (Array.isArray(configured) ? configured : [configured])
-    .filter((mode): mode is XrMode => XR_MODES.includes(mode as XrMode));
+const XR_MODES: readonly string[] = ["AR", "GVR", "OVR_MOBILE", "QUEST", "PICO", "ANDROID_XR"];
+
+/**
+ * The selected Android xRModes, deduplicated. ANDROID_XR selects the Google
+ * runtime's launch contract and the `androidxr` renderer flavor, so it must
+ * be the only mode in its build.
+ */
+export const resolveXrModes = (options: ViroConfigurationOptions): string[] => {
+  const xrMode = options.android?.xRMode as XrMode | XrMode[] | undefined;
+  const modes = Array.isArray(xrMode)
+    ? xrMode.filter((mode) => XR_MODES.includes(mode))
+    : typeof xrMode === "string" && XR_MODES.includes(xrMode)
+      ? [xrMode]
+      : ["AR", "GVR"];
   if (modes.includes("ANDROID_XR") && modes.some((mode) => mode !== "ANDROID_XR")) {
-    throw new Error('[Viro] ANDROID_XR requires its own Android build; do not combine it with other xRMode values.');
+    throw new Error(
+      "[Viro] ANDROID_XR requires its own Android build; do not combine it with other xRMode values."
+    );
   }
   return [...new Set(modes)];
-}
+};
+
+/**
+ * Only the AR mode runs on ARCore. A build without it (GVR, OVR_MOBILE, QUEST
+ * or PICO without AR) leaves out the ARCore AAR, which also keeps ARCore's
+ * manifest entries out of the app. iOS does the same with its ARCore pods.
+ *
+ * gvr_common stays in every build: the renderer links libgvr, and audio on
+ * Quest runs on GVR audio.
+ */
+export const xrModesUseARCore = (xrModes: string[]): boolean => xrModes.includes("AR");
 
 const withBranchAndroid: ConfigPlugin<ViroConfigurationOptions> = (config, props) => {
-  const xrModes = resolveXrModes(config, props);
+  const viroPluginConfig = resolveXrModes(resolveViroOptions(config, props));
   // Directly edit MainApplication.java
   return withDangerousMod(config, [
     "android",
@@ -90,8 +108,8 @@ const withBranchAndroid: ConfigPlugin<ViroConfigurationOptions> = (config, props
         );
       }
 
-      let data = await fs.promises.readFile(mainApplicationPath, "utf-8");
       const packageName = config?.android?.package;
+      let data = await fs.promises.readFile(mainApplicationPath, "utf-8");
       if (isJava) {
         data = insertLinesHelper(
           "import com.viromedia.bridge.ReactViroPackage;",
@@ -114,20 +132,21 @@ const withBranchAndroid: ConfigPlugin<ViroConfigurationOptions> = (config, props
       }
 
       // A prebuild over an existing android/ keeps the packages an earlier
-      // xRMode registered. Drop the ones this build no longer selects, or a
-      // QUEST to ANDROID_XR switch registers both platforms in one APK.
+      // xRMode registered. Remove every Viro package line and write the
+      // selected set again, or a QUEST to ANDROID_XR switch registers both
+      // platforms in one APK.
       data = data
         .split("\n")
-        .filter((line) => {
-          const match = line.match(
-            /^\s*(?:packages\.)?add\((?:new )?ReactViroPackage\(ReactViroPackage\.ViroPlatform\.(\w+)\)\);?\s*$/
-          );
-          return !match || xrModes.includes(match[1] as XrMode);
-        })
+        .filter(
+          (line) =>
+            !/^\s*(?:packages\.)?add\((?:new )?ReactViroPackage\(ReactViroPackage\.ViroPlatform\.\w+\)\);?\s*$/.test(
+              line
+            )
+        )
         .join("\n");
 
       let target = "";
-      for (const viroConfig of xrModes) {
+      for (const viroConfig of viroPluginConfig) {
         if (isJava) {
           target =
             target +
@@ -194,7 +213,7 @@ const withBranchAndroid: ConfigPlugin<ViroConfigurationOptions> = (config, props
 const withViroProjectBuildGradle: ConfigPlugin<ViroConfigurationOptions> = (config, props) => {
   // Android XR uses the current Expo/RN Android toolchain. The legacy AGP
   // override below cannot build the generated ReactHost-based activity.
-  if (resolveXrModes(config, props).includes("ANDROID_XR")) return config;
+  if (resolveXrModes(resolveViroOptions(config, props)).includes("ANDROID_XR")) return config;
   return withProjectBuildGradle(config, async (newConfig) => {
     newConfig.modResults.contents = newConfig.modResults.contents.replace(
       /minSdkVersion.*/,
@@ -238,36 +257,32 @@ function assertDirectAppDependency(projectRoot: string, packageName: string): vo
   }
 }
 
-const withViroAppBuildGradle = (
-  config: ExpoConfig,
-  props?: ViroConfigurationOptions
-) =>
-  withAppBuildGradle(config, async (config) => {
-    let metaSpatialDependencies = "";
-    if (props?.android?.metaSpatialLayout) {
-      const configuredModes = props.android.xRMode ?? [];
-      const modes = Array.isArray(configuredModes)
-        ? configuredModes
-        : [configuredModes as XrMode];
-      if (!modes.includes("QUEST")) {
-        throw new Error(
-          '[Viro] android.metaSpatialLayout requires android.xRMode to include "QUEST".'
-        );
-      }
-      assertDirectAppDependency(config.modRequest.projectRoot, "@metavr/layout-compat");
-      assertDirectAppDependency(config.modRequest.projectRoot, "@metavr/layout-window-compat");
-      const bomVersion =
-        props.android.metaSpatialLayoutBomVersion ?? "1.2026.0.0";
-      metaSpatialDependencies = renderMetaSpatialLayoutDependencies(bomVersion);
-    }
+const VIRO_DEPENDENCIES_TAG = "viro-dependencies";
 
-    // ViroReact New Architecture (Fabric) Dependencies
-    const viroNewArchDependencies = `
-    // ========================================================================
-    // ViroReact New Architecture (Fabric) Dependencies
+// Written before the begin/end markers existed. Removed so a prebuild over an
+// older android/ directory does not end up with a second copy.
+const LEGACY_DEPENDENCIES_BLOCK =
+  /\n[ \t]*\/\/ =+\n[ \t]*\/\/ ViroReact New Architecture \(Fabric\) Dependencies[\s\S]*?\n[ \t]*\/\/ =+/g;
+
+/**
+ * Returns app/build.gradle with one marked block of Viro dependencies after
+ * the React Native dependency line, replacing the block an earlier prebuild
+ * wrote. `extraDependencies` goes inside the block (the metaSpatialLayout
+ * lines). Applying it twice gives the same file.
+ */
+export function applyViroAppBuildGradle(
+  contents: string,
+  includeARCore = true,
+  extraDependencies = ""
+): string {
+  // ViroReact New Architecture (Fabric) Dependencies
+  const viroNewArchDependencies =
+    "\n" +
+    wrapGeneratedBlock(
+      VIRO_DEPENDENCIES_TAG,
+      `    // ViroReact New Architecture (Fabric) Dependencies
     // https://viro-community.readme.io/docs/installation-instructions
-    implementation project(':gvr_common')
-    implementation project(':arcore_client')
+    implementation project(':gvr_common')${includeARCore ? "\n    implementation project(':arcore_client')" : ""}
     implementation project(path: ':react_viro')
     implementation project(path: ':viro_renderer')
     implementation 'androidx.media3:media3-exoplayer:1.1.1'
@@ -276,39 +291,89 @@ const withViroAppBuildGradle = (
     implementation 'androidx.media3:media3-exoplayer-smoothstreaming:1.1.1'
     implementation 'com.google.protobuf.nano:protobuf-javanano:3.1.0'
     // Required for ARCore Geospatial API
-    implementation 'com.google.android.gms:play-services-location:21.0.1'${metaSpatialDependencies}
-    // ========================================================================`;
-
-    // A prebuild over an existing android/ already has the block.
-    const hasViroDependencies = config.modResults.contents.includes(
-      "implementation project(path: ':react_viro')"
-    );
-    // Add Viro dependencies for legacy architecture (fallback)
-    if (!hasViroDependencies) config.modResults.contents = config.modResults.contents.replace(
-      /implementation "com.facebook.react:react-native:\+"  \/\/ From node_modules/,
-      `implementation "com.facebook.react:react-native:+"  // From node_modules${viroNewArchDependencies}`
+    implementation 'com.google.android.gms:play-services-location:21.0.1'${extraDependencies}`,
+      "//",
+      "    "
     );
 
-    // Add Viro dependencies for new architecture (primary)
-    if (!hasViroDependencies) config.modResults.contents = config.modResults.contents.replace(
-      /implementation\("com.facebook.react:react-android"\)/,
-      `implementation("com.facebook.react:react-android")${viroNewArchDependencies}`
-    );
-    // :react_viro and :viro_renderer declare a "device" flavor dimension
-    // (mobile, pico, quest, androidxr). An app without that dimension cannot pick a
-    // variant, so default it from xRMode. An app that defines its own
-    // device flavors overrides this per flavor.
-    if (
-      !config.modResults.contents.includes("missingDimensionStrategy 'device'") &&
-      !/flavorDimensions[^\n]*"device"/.test(config.modResults.contents)
-    ) {
-      const modes = resolveXrModes(config, props);
-      const device = modes.includes("ANDROID_XR") ? "androidxr" : modes.includes("QUEST") ? "quest" : modes.includes("PICO") ? "pico" : "mobile";
-      config.modResults.contents = config.modResults.contents.replace(
-        /defaultConfig\s*\{/,
-        (match) => `${match}\n        missingDimensionStrategy 'device', '${device}'`
-      );
+  contents = removeGeneratedBlock(contents, VIRO_DEPENDENCIES_TAG, "//").replace(
+    LEGACY_DEPENDENCIES_BLOCK,
+    ""
+  );
+
+  // Add Viro dependencies for legacy architecture (fallback)
+  contents = contents.replace(
+    /implementation "com.facebook.react:react-native:\+"  \/\/ From node_modules/,
+    `implementation "com.facebook.react:react-native:+"  // From node_modules${viroNewArchDependencies}`
+  );
+
+  // Add Viro dependencies for new architecture (primary). Code after the
+  // anchor on the same line (`dependencies { implementation(...) }`) moves
+  // below the end marker; left in place it would sit inside that comment.
+  contents = contents.replace(
+    /implementation\("com.facebook.react:react-android"\)([^\n]*)/,
+    (_match, tail: string) =>
+      `implementation("com.facebook.react:react-android")${viroNewArchDependencies}` +
+      (tail.trim() ? `\n${tail}` : tail)
+  );
+  return contents;
+}
+
+/**
+ * :react_viro and :viro_renderer declare a "device" flavor dimension (mobile,
+ * pico, quest, androidxr). An app without that dimension cannot pick a variant, so this
+ * defaults it from xRMode. An app that defines its own device flavors, or
+ * already has the line, is left alone.
+ */
+export function applyViroDeviceDimension(contents: string, xrModes: string[]): string {
+  if (
+    contents.includes("missingDimensionStrategy 'device'") ||
+    /flavorDimensions[^\n]*"device"/.test(contents)
+  ) {
+    return contents;
+  }
+  const device = xrModes.includes("ANDROID_XR")
+    ? "androidxr"
+    : xrModes.includes("QUEST")
+      ? "quest"
+      : xrModes.includes("PICO")
+        ? "pico"
+        : "mobile";
+  return contents.replace(
+    /defaultConfig\s*\{/,
+    (match) => `${match}\n        missingDimensionStrategy 'device', '${device}'`
+  );
+}
+
+const withViroAppBuildGradle = (
+  config: ExpoConfig,
+  props?: ViroConfigurationOptions
+) =>
+  withAppBuildGradle(config, async (config) => {
+    const options = resolveViroOptions(config, props);
+    const xrModes = resolveXrModes(options);
+    let metaSpatialDependencies = "";
+    if (options.android?.metaSpatialLayout) {
+      if (!xrModes.includes("QUEST")) {
+        throw new Error(
+          '[Viro] android.metaSpatialLayout requires android.xRMode to include "QUEST".'
+        );
+      }
+      assertDirectAppDependency(config.modRequest.projectRoot, "@metavr/layout-compat");
+      assertDirectAppDependency(config.modRequest.projectRoot, "@metavr/layout-window-compat");
+      const bomVersion =
+        options.android.metaSpatialLayoutBomVersion ?? "1.2026.1.0";
+      metaSpatialDependencies = renderMetaSpatialLayoutDependencies(bomVersion);
     }
+
+    config.modResults.contents = applyViroDeviceDimension(
+      applyViroAppBuildGradle(
+        config.modResults.contents,
+        xrModesUseARCore(xrModes),
+        metaSpatialDependencies
+      ),
+      xrModes
+    );
     return config;
   });
 
@@ -338,147 +403,183 @@ export function resolveViroAndroidRelativePath(projectRoot: string, androidRoot:
   }
 }
 
-const withViroSettingsGradle = (config: ExpoConfig) =>
+const VIRO_SETTINGS_TAG = "viro-settings";
+
+// Appended before the begin/end markers existed.
+const LEGACY_SETTINGS_BLOCK =
+  /\n?include ':react_viro', ':arcore_client', ':gvr_common', ':viro_renderer'\n(?:project\(':(?:arcore_client|gvr_common|viro_renderer|react_viro)'\)\.projectDir = [^\n]*\n?)+[ \t]*/g;
+
+/**
+ * Returns settings.gradle with one marked block that includes the Viro
+ * modules, replacing the block an earlier prebuild wrote. `:arcore_client`
+ * is included only when `includeARCore` is set. Applying it twice gives the
+ * same file.
+ */
+export function applyViroSettingsGradle(
+  contents: string,
+  viroAndroidRoot: string,
+  includeARCore = true
+): string {
+  contents = removeGeneratedBlock(contents, VIRO_SETTINGS_TAG, "//")
+    .replace(LEGACY_SETTINGS_BLOCK, "")
+    .trimEnd();
+  return (
+    contents +
+    "\n\n" +
+    wrapGeneratedBlock(
+      VIRO_SETTINGS_TAG,
+      `${
+        includeARCore
+          ? "include ':react_viro', ':arcore_client', ':gvr_common', ':viro_renderer'"
+          : "include ':react_viro', ':gvr_common', ':viro_renderer'"
+      }${
+        includeARCore
+          ? `\nproject(':arcore_client').projectDir = new File('${viroAndroidRoot}/arcore_client')`
+          : ""
+      }
+project(':gvr_common').projectDir = new File('${viroAndroidRoot}/gvr_common')
+project(':viro_renderer').projectDir = new File('${viroAndroidRoot}/viro_renderer')
+project(':react_viro').projectDir = new File('${viroAndroidRoot}/react_viro')`,
+      "//"
+    ) +
+    "\n"
+  );
+}
+
+const withViroSettingsGradle = (config: ExpoConfig, props?: ViroConfigurationOptions) =>
   withSettingsGradle(config, async (config) => {
+    const includeARCore = xrModesUseARCore(resolveXrModes(resolveViroOptions(config, props)));
     const viroAndroidRoot = resolveViroAndroidRelativePath(
       config.modRequest.projectRoot,
       config.modRequest.platformProjectRoot
     );
-    // Upsert the Viro-owned settings entries. Prebuild can run repeatedly over
-    // an existing project, including after node_modules moves in a workspace.
-    const include = "include ':react_viro', ':arcore_client', ':gvr_common', ':viro_renderer'";
-    const modules = ["arcore_client", "gvr_common", "viro_renderer", "react_viro"];
-    config.modResults.contents = config.modResults.contents
-      .split("\n")
-      .filter((line) => line.trim() !== include && !modules.some((module) =>
-        line.trim().startsWith(`project(':${module}').projectDir = new File(`)
-      ))
-      .join("\n")
-      .trimEnd();
-    config.modResults.contents += `
-include ':react_viro', ':arcore_client', ':gvr_common', ':viro_renderer'
-project(':arcore_client').projectDir = new File('${viroAndroidRoot}/arcore_client')
-project(':gvr_common').projectDir = new File('${viroAndroidRoot}/gvr_common')
-project(':viro_renderer').projectDir = new File('${viroAndroidRoot}/viro_renderer')
-project(':react_viro').projectDir = new File('${viroAndroidRoot}/react_viro')
-    `;
+    config.modResults.contents = applyViroSettingsGradle(
+      config.modResults.contents,
+      viroAndroidRoot,
+      includeARCore
+    );
     return config;
   });
 
-const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props) =>
+const manifestEntryKey = (item: any): string | undefined =>
+  item?.$?.["android:name"] ??
+  (item?.$?.["android:glEsVersion"] ? "glEsVersion" : undefined);
+
+// Replaces the entry with the same name, or appends it, so a second prebuild keeps
+// entries other plugins and app.json added and picks up changed values.
+const upsertByName = (list: any[], item: any) => {
+  const key = manifestEntryKey(item);
+  const index = list.findIndex((existing) => manifestEntryKey(existing) === key);
+  if (index === -1) list.push(item);
+  else list[index] = item;
+};
+
+/**
+ * uses-feature entries the manifest mod writes only for Quest builds. A
+ * prebuild without QUEST removes them, so an android/ left by an earlier
+ * Quest prebuild does not keep them. android.hardware.vr.headtracking is
+ * kept when PICO is a mode, since PICO builds declare it as well.
+ */
+const questFeatureNames = (xrModes: string[]) => [
+  "oculus.software.handtracking",
+  "com.oculus.feature.PASSTHROUGH",
+  "oculus.software.eye_tracking",
+  "com.oculus.feature.RENDER_MODEL",
+  ...(xrModes.includes("PICO") ? [] : ["android.hardware.vr.headtracking"]),
+];
+
+const withViroManifest = (config: ExpoConfig, props?: ViroConfigurationOptions) =>
   withAndroidManifest(
     config,
     async (newConfig: ExportedConfigWithProps<any>) => {
       // TODO(pico): PICO manifest block + activity registration — see docs/pico, gated on device facts
       const contents = newConfig.modResults;
       contents.manifest.$["xmlns:tools"] = "http://schemas.android.com/tools";
+      if (!contents.manifest["uses-permission"]) contents.manifest["uses-permission"] = [];
 
       // Initialize meta-data array if it doesn't exist
       if (!contents?.manifest?.application?.[0]["meta-data"]) {
         contents.manifest.application[0]["meta-data"] = [];
       }
 
-      // Resolve xRMode so we only declare ARCore on flavors that
-      // actually use it. Quest/PICO ship their own AR runtimes via
-      // OpenXR — declaring ARCore there causes the SDK to launch the
-      // Google Play Services for AR install activity at runtime even
-      // though value="optional".
-      const viroPlugin = config?.plugins?.find(
-        (plugin) =>
-          Array.isArray(plugin) && plugin[0] === "@reactvision/react-viro"
-      );
-      const xrModes = resolveXrModes(config, props);
-      const usesArcore = xrModes.includes("AR");
+      // Each meta-data entry is replaced by name, so a second prebuild does not
+      // duplicate it and a changed value does not leave the old one behind.
+      const metaApplication = contents.manifest.application[0];
+      const setMetaData = (name: string, value: string) => {
+        AndroidConfig.Manifest.addMetaDataItemToMainApplication(metaApplication, name, value);
+      };
 
+      const pluginOptions = resolveViroOptions(config, props);
+
+      // The XR modes come from the options: withBranchAndroid's
+      // withDangerousMod runs after the manifest mods.
+      const activeXrModes = resolveXrModes(pluginOptions);
+
+      // ARCore is declared only when AR is a mode. Quest/PICO ship their own AR
+      // runtimes via OpenXR, and declaring ARCore there makes the SDK launch
+      // the Google Play Services for AR install activity at runtime even
+      // though value="optional".
+      const usesArcore = xrModesUseARCore(activeXrModes);
       if (usesArcore) {
-        contents?.manifest?.application?.[0]["meta-data"]?.push({
-          $: {
-            "android:name": "com.google.ar.core",
-            "android:value": "optional",
-          },
-        });
+        setMetaData("com.google.ar.core", "optional");
+      } else {
+        // Left by an earlier prebuild that had the AR mode.
+        AndroidConfig.Manifest.removeMetaDataItemFromMainApplication(
+          metaApplication,
+          "com.google.ar.core"
+        );
       }
 
-      // Add Google Cloud API key for ARCore Cloud Anchors and Geospatial API if configured
-
-      const activeXrModes = xrModes;
       const questBuild = activeXrModes.includes("QUEST");
       const androidXrBuild = activeXrModes.includes("ANDROID_XR");
-      const questFeatures = Array.isArray(viroPlugin)
-        ? (viroPlugin[1] as ViroConfigurationOptions | undefined)?.android?.questFeatures
-        : undefined;
+      const questFeatures = pluginOptions.android?.questFeatures;
       const questPassthroughCamera = questFeatures?.passthroughCamera !== false;
 
-      if (Array.isArray(viroPlugin) && viroPlugin.length > 1) {
-        const pluginOptions = viroPlugin[1] as ViroConfigurationOptions;
+      // Resolve unified provider prop; old geospatialAnchorProvider overrides for backward compat.
+      // Default to "reactvision" only when rvApiKey is present (implies RV intent) but provider
+      // is not explicitly set — avoids injecting location permissions for apps with no credentials.
+      const legacyOpts = pluginOptions as { geospatialAnchorProvider?: string };
+      const geospatialAnchorProvider = legacyOpts.geospatialAnchorProvider
+        ?? pluginOptions.provider
+        ?? (pluginOptions.rvApiKey ? "reactvision" : undefined);
 
-        // Resolve unified provider prop; old geospatialAnchorProvider overrides for backward compat.
-        // Default to "reactvision" only when rvApiKey is present (implies RV intent) but provider
-        // is not explicitly set — avoids injecting location permissions for apps with no credentials.
-        const legacyOpts = pluginOptions as { geospatialAnchorProvider?: string };
-        const geospatialAnchorProvider = legacyOpts.geospatialAnchorProvider
-          ?? pluginOptions.provider
-          ?? (pluginOptions.rvApiKey ? "reactvision" : undefined);
+      // Add Google Cloud API key for ARCore Cloud Anchors and Geospatial API if configured
+      if (pluginOptions.googleCloudApiKey) {
+        setMetaData("com.google.android.ar.API_KEY", pluginOptions.googleCloudApiKey);
+      }
+      if (pluginOptions.rvApiKey) {
+        setMetaData("com.reactvision.RVApiKey", pluginOptions.rvApiKey);
+      }
+      if (pluginOptions.rvProjectId) {
+        setMetaData("com.reactvision.RVProjectId", pluginOptions.rvProjectId);
+      }
+      if (pluginOptions.rvEndpoint) {
+        setMetaData("com.reactvision.RVEndpoint", pluginOptions.rvEndpoint);
+      }
 
-        if (pluginOptions.googleCloudApiKey) {
-          contents?.manifest?.application?.[0]["meta-data"]?.push({
-            $: {
-              "android:name": "com.google.android.ar.API_KEY",
-              "android:value": pluginOptions.googleCloudApiKey,
-            },
+      // Add location permissions when geospatial provider is active. A Quest
+      // has no GPS, so a Quest build (headset-only, see android.hardware.vr.headtracking
+      // below) would declare location it can never use.
+      if (
+        (geospatialAnchorProvider === "arcore" || geospatialAnchorProvider === "reactvision") &&
+        !questBuild
+      ) {
+        const existingPermissions: string[] = (contents.manifest["uses-permission"] || [])
+          .map((p: any) => p.$?.["android:name"]);
+        if (!existingPermissions.includes("android.permission.ACCESS_FINE_LOCATION")) {
+          contents.manifest["uses-permission"].push({
+            $: { "android:name": "android.permission.ACCESS_FINE_LOCATION" },
           });
         }
-        if (pluginOptions.rvApiKey) {
-          contents?.manifest?.application?.[0]["meta-data"]?.push({
-            $: {
-              "android:name": "com.reactvision.RVApiKey",
-              "android:value": pluginOptions.rvApiKey,
-            },
+        if (!existingPermissions.includes("android.permission.ACCESS_COARSE_LOCATION")) {
+          contents.manifest["uses-permission"].push({
+            $: { "android:name": "android.permission.ACCESS_COARSE_LOCATION" },
           });
-        }
-        if (pluginOptions.rvProjectId) {
-          contents?.manifest?.application?.[0]["meta-data"]?.push({
-            $: {
-              "android:name": "com.reactvision.RVProjectId",
-              "android:value": pluginOptions.rvProjectId,
-            },
-          });
-        }
-        if (pluginOptions.rvEndpoint) {
-          contents?.manifest?.application?.[0]["meta-data"]?.push({
-            $: {
-              "android:name": "com.reactvision.RVEndpoint",
-              "android:value": pluginOptions.rvEndpoint,
-            },
-          });
-        }
-
-        // Add location permissions when geospatial provider is active. A Quest
-        // has no GPS, so a Quest build (headset-only, see android.hardware.vr.headtracking
-        // below) would declare location it can never use.
-        if (
-          (geospatialAnchorProvider === "arcore" || geospatialAnchorProvider === "reactvision") &&
-          !questBuild
-        ) {
-          const existingPermissions: string[] = (contents.manifest["uses-permission"] || [])
-            .map((p: any) => p.$?.["android:name"]);
-          if (!existingPermissions.includes("android.permission.ACCESS_FINE_LOCATION")) {
-            contents.manifest["uses-permission"].push({
-              $: { "android:name": "android.permission.ACCESS_FINE_LOCATION" },
-            });
-          }
-          if (!existingPermissions.includes("android.permission.ACCESS_COARSE_LOCATION")) {
-            contents.manifest["uses-permission"].push({
-              $: { "android:name": "android.permission.ACCESS_COARSE_LOCATION" },
-            });
-          }
         }
       }
 
       // Removed before it is written, or a later `telemetry: true` would leave "false" behind.
-      const telemetry = Array.isArray(viroPlugin)
-        ? (viroPlugin[1] as ViroConfigurationOptions | undefined)?.telemetry
-        : undefined;
+      const telemetry = pluginOptions.telemetry;
       const application = contents.manifest.application[0];
       application["meta-data"] = (application["meta-data"] as any[]).filter(
         (meta) => meta.$?.["android:name"] !== "com.reactvision.ViroTelemetryEnabled"
@@ -496,65 +597,66 @@ const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props)
         activeXrModes.includes("GVR") ||
         activeXrModes.includes("OVR_MOBILE")
       ) {
-        contents?.manifest?.application?.[0]?.activity[0][
-          "intent-filter"
-        ][0].category.push({
-          $: {
-            "android:name": "com.google.intent.category.CARDBOARD",
-          },
-        });
-        contents?.manifest?.application?.[0]?.activity[0][
-          "intent-filter"
-        ][0].category.push({
-          $: {
-            "android:name": "com.google.intent.category.DAYDREAM",
-          },
-        });
+        const launcherCategories =
+          contents?.manifest?.application?.[0]?.activity[0]["intent-filter"][0];
+        if (!launcherCategories.category) launcherCategories.category = [];
+        for (const name of [
+          "com.google.intent.category.CARDBOARD",
+          "com.google.intent.category.DAYDREAM",
+        ]) {
+          const present = launcherCategories.category.some(
+            (item: any) => item.$?.["android:name"] === name
+          );
+          if (!present) launcherCategories.category.push({ $: { "android:name": name } });
+        }
       }
 
       // android.permission.SYSTEM_ALERT_WINDOW is merged in from React Native's
       // debug manifest and is rejected by the Meta Quest Store.
-      if (contents.manifest["uses-permission"]) {
-        contents.manifest["uses-permission"] = contents.manifest["uses-permission"].filter(
-          (p: any) => p.$?.["android:name"] !== "android.permission.SYSTEM_ALERT_WINDOW"
-        );
-      }
+      contents.manifest["uses-permission"] = contents.manifest["uses-permission"].filter(
+        (p: any) => p.$?.["android:name"] !== "android.permission.SYSTEM_ALERT_WINDOW"
+      );
 
+      // Added to the app's <queries>, not replacing it: the template's https
+      // intent there is what lets Linking.canOpenURL see a browser, and other
+      // platform plugins (notably @expo-pico/core's OpenXR broker query) add
+      // entries of their own, so the result must not depend on plugin order.
+      // Without AR, only the com.google.ar.core package entry is removed.
+      const isArCorePackage = (pkg: any) => pkg.$?.["android:name"] === "com.google.ar.core";
       if (usesArcore) {
-        // Added to the app's <queries>, not replacing it: the template's https
-        // intent there is what lets Linking.canOpenURL see a browser, and other
-        // platform plugins (notably @expo-pico/core's OpenXR broker query) add
-        // entries of their own, so the result must not depend on plugin order.
         if (!contents.manifest.queries) contents.manifest.queries = [{}];
         const hasArCoreQuery = contents.manifest.queries.some((query: any) =>
-          query.package?.some(
-            (pkg: any) => pkg.$?.["android:name"] === "com.google.ar.core"
-          )
+          query.package?.some(isArCorePackage)
         );
         if (!hasArCoreQuery) {
           const queries = contents.manifest.queries[0];
           if (!queries.package) queries.package = [];
           queries.package.push({ $: { "android:name": "com.google.ar.core" } });
         }
+      } else if (contents.manifest.queries) {
+        for (const query of contents.manifest.queries) {
+          if (!query.package) continue;
+          query.package = query.package.filter((pkg: any) => !isArCorePackage(pkg));
+          if (query.package.length === 0) delete query.package;
+        }
       }
 
-      // Keep app/other-plugin features while replacing the entries Viro owns.
-      const managedFeatures = [
-        "android.hardware.camera", "android.hardware.camera.autofocus",
-        "android.hardware.sensor.accelerometer", "android.hardware.sensor.gyroscope",
-        "android.hardware.vr.headtracking", "android.software.xr.api.openxr",
-      ];
-      contents.manifest["uses-feature"] = (contents.manifest["uses-feature"] ?? []).filter(
-        (entry: any) => !managedFeatures.includes(entry.$?.["android:name"]) &&
-          !isMetaOnlyName(entry.$?.["android:name"]) && entry.$?.["android:glEsVersion"] === undefined
-      );
-      contents.manifest["uses-permission"] ??= [];
+      // Other plugins and app.json may declare features too, so entries are
+      // merged by name instead of replacing the list.
+      const features: any[] = contents.manifest["uses-feature"] ?? [];
+      contents.manifest["uses-feature"] = questBuild
+        ? features
+        : features.filter(
+            (feature) => !questFeatureNames(activeXrModes).includes(feature.$?.["android:name"])
+          );
 
       // On a Quest build the camera is only the passthrough Camera2 feed, and
       // not every Quest has one, so the feature is never required there.
       const hasCameraPermission = contents.manifest["uses-permission"].some(
         (p: any) => p.$?.["android:name"] === "android.permission.CAMERA"
       );
+      // Android XR's basic scene needs no camera: passthrough is composited by
+      // the runtime, and raw camera access is a separate opt-in.
       if (!hasCameraPermission && !androidXrBuild && (!questBuild || questPassthroughCamera)) {
         contents.manifest["uses-permission"].push({
           $: {
@@ -562,7 +664,7 @@ const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props)
           },
         });
       }
-      contents.manifest["uses-feature"].push({
+      upsertByName(contents.manifest["uses-feature"], {
         $: questBuild || androidXrBuild
           ? {
               "android:name": "android.hardware.camera",
@@ -573,7 +675,7 @@ const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props)
               "android:name": "android.hardware.camera",
             },
       });
-      contents.manifest["uses-feature"].push({
+      upsertByName(contents.manifest["uses-feature"], {
         $: {
           "android:name": "android.hardware.camera.autofocus",
           "android:required": "false",
@@ -584,21 +686,21 @@ const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props)
       // The Quest Store validator only counts a *required* GLES/Vulkan
       // declaration; required=false is reported as "no graphics API". Every
       // Quest has GLES 3, so require it there and keep it optional on phones.
-      contents.manifest["uses-feature"].push({
+      upsertByName(contents.manifest["uses-feature"], {
         $: {
           "android:glEsVersion": "0x00030000",
           "android:required": questBuild || androidXrBuild ? "true" : "false",
           "tools:replace": "required",
         },
       });
-      contents.manifest["uses-feature"].push({
+      upsertByName(contents.manifest["uses-feature"], {
         $: {
           "android:name": "android.hardware.sensor.accelerometer",
           "android:required": "false",
           "tools:replace": "required",
         },
       });
-      contents.manifest["uses-feature"].push({
+      upsertByName(contents.manifest["uses-feature"], {
         $: {
           "android:name": "android.hardware.sensor.gyroscope",
           "android:required": "false",
@@ -606,8 +708,12 @@ const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props)
         },
       });
 
-      // Viro owns this entry: drop it first so a later non-Android-XR prebuild
-      // over the same android/ does not keep the Google runtime declaration.
+      // Viro owns these Android XR entries: they are removed first so a later
+      // prebuild for another mode over the same android/ drops them. The
+      // bridge's library manifest keeps its required="false" declarations.
+      contents.manifest["uses-feature"] = contents.manifest["uses-feature"].filter(
+        (feature: any) => feature.$?.["android:name"] !== "android.software.xr.api.openxr"
+      );
       if (application["uses-native-library"]) {
         application["uses-native-library"] = application["uses-native-library"].filter(
           (entry: any) => entry.$?.["android:name"] !== "libopenxr.google.so"
@@ -615,19 +721,18 @@ const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props)
         if (application["uses-native-library"].length === 0) delete application["uses-native-library"];
       }
       if (androidXrBuild) {
-        contents.manifest["uses-feature"].push({ $: {
-          "android:name": "android.software.xr.api.openxr",
-          "android:required": "true",
-        } });
-        application["uses-native-library"] ??= [];
-        application["uses-native-library"].push({ $: {
-          "android:name": "libopenxr.google.so", "android:required": "false",
-        } });
+        contents.manifest["uses-feature"].push({
+          $: { "android:name": "android.software.xr.api.openxr", "android:required": "true" },
+        });
+        application["uses-native-library"] = [
+          ...(application["uses-native-library"] ?? []),
+          { $: { "android:name": "libopenxr.google.so", "android:required": "false" } },
+        ];
       }
 
       // Quest-specific features and permissions — after uses-feature is initialized
-      if (activeXrModes.includes("QUEST")) {
-        contents.manifest["uses-feature"].push({
+      if (questBuild) {
+        upsertByName(contents.manifest["uses-feature"], {
           $: {
             "android:name": "android.hardware.vr.headtracking",
             // A combined ["AR", "QUEST"] APK must remain installable on phones.
@@ -636,7 +741,7 @@ const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props)
             "android:version": "1",
           },
         });
-        contents.manifest["uses-feature"].push({
+        upsertByName(contents.manifest["uses-feature"], {
           $: {
             "android:name": "oculus.software.handtracking",
             "android:required": "false",
@@ -645,7 +750,7 @@ const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props)
         // XR_FB_passthrough requires this uses-feature; without it the OpenXR
         // runtime silently strips the extension. required=false so apps that
         // only render fully-virtual scenes still install on Quest 2 etc.
-        contents.manifest["uses-feature"].push({
+        upsertByName(contents.manifest["uses-feature"], {
           $: {
             "android:name": "com.oculus.feature.PASSTHROUGH",
             "android:required": "false",
@@ -656,7 +761,7 @@ const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props)
         // opt-out just leaves them out.
         const eyeTracking = questFeatures?.eyeTracking !== false;
         if (eyeTracking) {
-          contents.manifest["uses-feature"].push({
+          upsertByName(contents.manifest["uses-feature"], {
             $: { "android:name": "oculus.software.eye_tracking", "android:required": "false" },
           });
         }
@@ -664,21 +769,24 @@ const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props)
         // older versions wrote for eye tracking, so a second prebuild without
         // --clean follows the current options.
         const disabledNames = disabledQuestEntryNames(questFeatures);
-        contents.manifest["uses-permission"] = (contents.manifest["uses-permission"] || []).filter(
-          (p: any) =>
-            !disabledNames.includes(p.$?.["android:name"]) &&
-            !(isMetaOnlyName(p.$?.["android:name"]) && p.$?.["tools:node"] === "remove")
-        );
+        const keepEntry = (p: any) =>
+          !disabledNames.includes(p.$?.["android:name"]) &&
+          !(isMetaOnlyName(p.$?.["android:name"]) && p.$?.["tools:node"] === "remove");
+        contents.manifest["uses-permission"] = contents.manifest["uses-permission"].filter(keepEntry);
+        contents.manifest["uses-feature"] = contents.manifest["uses-feature"].filter(keepEntry);
         const existingPermissions: string[] = (contents.manifest["uses-permission"] || [])
           .map((p: any) => p.$?.["android:name"]);
-        // Horizon OS logs com.oculus.permission.HAND_TRACKING as deprecated and
-        // asks for this name instead. Its runtime logs that warning even when
-        // only this name is declared: its permission check treats the two names
-        // as one and tests the old name first.
-        if (!existingPermissions.includes("horizonos.permission.HAND_TRACKING")) {
-          contents.manifest["uses-permission"].push({
-            $: { "android:name": "horizonos.permission.HAND_TRACKING" },
-          });
+        // Both names: the Horizon Store's upload check refuses an APK that
+        // declares oculus.software.handtracking without the old name, and Horizon
+        // OS asks for the new one. Its runtime treats the two as one permission,
+        // and logs the old name as deprecated whichever is declared.
+        for (const name of [
+          "com.oculus.permission.HAND_TRACKING",
+          "horizonos.permission.HAND_TRACKING",
+        ]) {
+          if (!existingPermissions.includes(name)) {
+            contents.manifest["uses-permission"].push({ $: { "android:name": name } });
+          }
         }
         if (eyeTracking && !existingPermissions.includes("com.oculus.permission.EYE_TRACKING")) {
           contents.manifest["uses-permission"].push({
@@ -691,6 +799,14 @@ const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props)
         if (!existingPermissions.includes("android.permission.NFC")) {
           contents.manifest["uses-permission"].push({
             $: { "android:name": "android.permission.NFC", "tools:node": "remove" },
+          });
+        }
+        // Gives an app targeting API 30+ no storage access, and a Quest build's
+        // minSdk is 32. Media libraries declare it anyway, and the store's
+        // review asks for a reason for every declared permission.
+        if (!existingPermissions.includes("android.permission.WRITE_EXTERNAL_STORAGE")) {
+          contents.manifest["uses-permission"].push({
+            $: { "android:name": "android.permission.WRITE_EXTERNAL_STORAGE", "tools:node": "remove" },
           });
         }
         // Spatial Data / Scene permissions — required for the Meta OpenXR runtime
@@ -744,12 +860,15 @@ const withViroManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props)
  * VR intent category causes Horizon OS to grant exclusive OpenXR display access.
  */
 const withViroImmersiveActivity: ConfigPlugin<ViroConfigurationOptions> = (config, props) => {
-  const xrModes = resolveXrModes(config, props);
-  const androidXrBuild = xrModes.includes("ANDROID_XR");
+  // The modes come from the options, not from state set while mods apply: that
+  // would still hold the defaults here and the QUEST mods would be skipped.
+  const options = resolveViroOptions(config, props);
+  const xrModes = resolveXrModes(options);
   // Meta Horizon immersive mode still uses the historical QUEST enum because
   // it selects Viro's Android OpenXR + Horizon launch path. Meta VR Glasses run
   // the same OS/SDK family; do not add a fake device id to supportedDevices.
-  assertMetaVrGlassesXrMode(xrModes, props?.android);
+  assertMetaVrGlassesXrMode(xrModes, options.android);
+  const androidXrBuild = xrModes.includes("ANDROID_XR");
   if (!xrModes.includes("QUEST") && !androidXrBuild) return config;
 
   // 1. Generate VRActivity.kt
@@ -975,9 +1094,9 @@ class VRActivity : ReactActivity() {
       return config;
     });
   } else {
-    const questTargetSdk = props?.android?.questTargetSdkVersion ?? 34;
-    const questMinSdk = props?.android?.questMinSdkVersion ?? 32;
-    const questArm64Only = props?.android?.questArm64Only ?? true;
+    const questTargetSdk = options.android?.questTargetSdkVersion ?? 34;
+    const questMinSdk = options.android?.questMinSdkVersion ?? 32;
+    const questArm64Only = options.android?.questArm64Only ?? true;
     config = withGradleProperties(config, (config) => {
       const readSdk = (key: string) => {
         const item = config.modResults.find(
@@ -1042,9 +1161,13 @@ class VRActivity : ReactActivity() {
           {
             action: [{ $: { "android:name": VR_ACTIVITY_ACTION } }],
             category: [
-              { $: { "android:name": androidXrBuild
-                ? "org.khronos.openxr.intent.category.IMMERSIVE_HMD"
-                : "com.oculus.intent.category.VR" } },
+              {
+                $: {
+                  "android:name": androidXrBuild
+                    ? "org.khronos.openxr.intent.category.IMMERSIVE_HMD"
+                    : "com.oculus.intent.category.VR",
+                },
+              },
             ],
           },
         ],
@@ -1086,9 +1209,9 @@ class VRActivity : ReactActivity() {
         (entry: any) => entry.$?.["android:name"] !== "com.oculus.vr.focusaware"
       );
       if (!androidXrBuild) {
-        immersiveActivity["meta-data"].push({ $: {
-          "android:name": "com.oculus.vr.focusaware", "android:value": "true",
-        } });
+        immersiveActivity["meta-data"].push({
+          $: { "android:name": "com.oculus.vr.focusaware", "android:value": "true" },
+        });
       }
       immersiveActivity.property = (immersiveActivity.property ?? []).filter(
         (entry: any) => entry.$?.["android:name"] !== propertyName
@@ -1097,11 +1220,15 @@ class VRActivity : ReactActivity() {
     }
 
     if (androidXrBuild && immersiveActivity) {
-      immersiveActivity.property ??= [];
-      immersiveActivity.property.push({ $: {
-        "android:name": propertyName,
-        "android:value": "XR_ACTIVITY_START_MODE_FULL_SPACE_UNMANAGED",
-      } });
+      immersiveActivity.property = [
+        ...(immersiveActivity.property ?? []),
+        {
+          $: {
+            "android:name": propertyName,
+            "android:value": "XR_ACTIVITY_START_MODE_FULL_SPACE_UNMANAGED",
+          },
+        },
+      ];
       // An explicit secondary activity hosts Full Space. MainActivity keeps
       // the only launcher entry and remains an ordinary Android panel.
       return config;
@@ -1109,7 +1236,7 @@ class VRActivity : ReactActivity() {
 
     // Quest store validator requires all activities to be landscape.
     // Only apply when targeting Quest (questAppId present); AR/phone apps use portrait.
-    const questAppId = props?.android?.questAppId;
+    const questAppId = options.android?.questAppId;
     const mainActivity = app.activity?.[0];
     if (questAppId && mainActivity?.$ && mainActivity.$["android:name"] !== ".VRActivity") {
       mainActivity.$["android:screenOrientation"] = "landscape";
@@ -1154,7 +1281,7 @@ class VRActivity : ReactActivity() {
     // Without this the store assumes every headset, including the retired
     // Quest 1, and warns on upload.
     const supportedDevices =
-      props?.android?.questSupportedDevices ?? "quest2|questpro|quest3|quest3s";
+      options.android?.questSupportedDevices ?? "quest2|questpro|quest3|quest3s";
     if (!app["meta-data"]) app["meta-data"] = [];
     const alreadyHasDevices = (app["meta-data"] as any[]).some(
       (m: any) => m.$?.["android:name"] === "com.oculus.supportedDevices"
@@ -1172,7 +1299,7 @@ class VRActivity : ReactActivity() {
     // Meta VR Glasses do not currently have a public com.oculus.supportedDevices
     // identifier. Meta documents "quest3+" as including Quest 3 family,
     // Meta VR Glasses, and future devices.
-    const metaDefaultDeviceTargets = resolveMetaDefaultDeviceTargets(props?.android);
+    const metaDefaultDeviceTargets = resolveMetaDefaultDeviceTargets(options.android);
     if (metaDefaultDeviceTargets) {
       const alreadyHasDefaultTargets = (app["meta-data"] as any[]).some(
         (m: any) => m.$?.["android:name"] === "com.meta.store.defaultDeviceTargets"
@@ -1202,13 +1329,13 @@ class VRActivity : ReactActivity() {
     // hybrid (panel + immersive) apps.
     manifest.$["xmlns:horizonos"] = "http://schemas.horizonos/sdk";
     if (!manifest["horizonos:uses-horizonos-sdk"]) {
-      const minSdkVersion = props?.android?.questHorizonOsSdk?.minSdkVersion ?? 69;
+      const minSdkVersion = options.android?.questHorizonOsSdk?.minSdkVersion ?? 69;
       manifest["horizonos:uses-horizonos-sdk"] = [
         {
           $: {
             "horizonos:minSdkVersion": String(minSdkVersion),
             "horizonos:targetSdkVersion": String(
-              props?.android?.questHorizonOsSdk?.targetSdkVersion ?? minSdkVersion
+              options.android?.questHorizonOsSdk?.targetSdkVersion ?? minSdkVersion
             ),
           },
         },
@@ -1282,10 +1409,9 @@ class VRActivity : ReactActivity() {
  * a finalized mod is sure to see both on disk, and the main manifest written.
  */
 const withViroQuestFlavorManifest: ConfigPlugin<ViroConfigurationOptions> = (config, props) => {
-  const configured = props?.android?.xRMode ?? [];
-  const modes = Array.isArray(configured) ? configured : [configured as XrMode];
-  if (!modes.includes("QUEST")) return config;
-  const disabled = disabledQuestEntryNames(props?.android?.questFeatures);
+  const options = resolveViroOptions(config, props);
+  if (!resolveXrModes(options).includes("QUEST")) return config;
+  const disabled = disabledQuestEntryNames(options.android?.questFeatures);
   return withFinalizedMod(config, [
     "android",
     async (config) => {
@@ -1304,7 +1430,7 @@ const withViroMetaSpatialLayoutFlavors: ConfigPlugin<ViroConfigurationOptions> =
   config,
   props
 ) => {
-  if (!props?.android?.metaSpatialLayout) return config;
+  if (!resolveViroOptions(config, props).android?.metaSpatialLayout) return config;
   return withFinalizedMod(config, [
     "android",
     async (config) => {
@@ -1326,9 +1452,11 @@ const withViroOpenXRRenderQuality: ConfigPlugin<ViroConfigurationOptions> = (
   config,
   props
 ) => {
-  const configured = props?.android?.xRMode ?? ["GVR", "AR"];
-  const modes = Array.isArray(configured) ? configured : [configured as XrMode];
-  const entries = resolveOpenXRRenderQualityMetaData(props?.android?.openxr, modes);
+  const options = resolveViroOptions(config, props);
+  const entries = resolveOpenXRRenderQualityMetaData(
+    options.android?.openxr,
+    resolveXrModes(options)
+  );
   return withAndroidManifest(config, async (config) => {
     const application = config.modResults.manifest.application?.[0];
     if (!application) return config;
@@ -1412,7 +1540,7 @@ export const withViroAndroid: ConfigPlugin<ViroConfigurationOptions> = (
   config = withViroProjectBuildGradle(config, props) as typeof config;
   config = withViroManifest(config, props) as typeof config;
   config = withViroOpenXRRenderQuality(config, props) as typeof config;
-  config = withViroSettingsGradle(config) as typeof config;
+  config = withViroSettingsGradle(config, props) as typeof config;
   config = withViroAppBuildGradle(config, props) as typeof config;
   config = withViroImmersiveActivity(config, props) as typeof config;
   config = withViroQuestFlavorManifest(config, props) as typeof config;

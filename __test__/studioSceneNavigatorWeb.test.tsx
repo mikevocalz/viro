@@ -30,6 +30,9 @@ jest.mock("../components/Studio/StudioRecordingIndicator.web", () => ({
 jest.mock("../components/Studio/StudioColocationIndicator.web", () => ({
   StudioColocationIndicator: () => null,
 }));
+jest.mock("../components/Studio/StudioWebAlertOverlay", () => ({
+  StudioWebAlertOverlay: () => null,
+}));
 
 import * as React from "react";
 import { act } from "react";
@@ -85,6 +88,36 @@ describe("StudioSceneNavigator (web) and onMotionUnavailable", () => {
     );
     expect(arNavigatorProps).toHaveLength(0);
     expect(threeDNavigatorProps).toHaveLength(1);
+  });
+});
+
+describe("StudioSceneNavigator (web) and a renderer that cannot start", () => {
+  it.each([
+    ["AUTOMATIC", arNavigatorProps],
+    ["NONE", threeDNavigatorProps],
+  ])("reports it through onError and renderError (%s)", (planeDetection, navigatorProps) => {
+    const onError = jest.fn();
+    const renderError = jest.fn((e: Error) => <>{e.message}</>);
+    let tree: TestRenderer.ReactTestRenderer;
+    act(() => {
+      tree = TestRenderer.create(
+        <StudioSceneNavigator
+          sceneData={scene(planeDetection)}
+          onError={onError}
+          renderError={renderError}
+        />
+      );
+    });
+    const err = Object.assign(new Error("no WebGL2"), {
+      name: "ViroWebGLUnavailableError",
+      reason: "unsupported",
+    });
+    act(() => navigatorProps[navigatorProps.length - 1].onWebRendererError(err));
+
+    expect(onError).toHaveBeenCalledWith(err);
+    expect(renderError).toHaveBeenLastCalledWith(err, expect.any(Function));
+    expect(tree!.toJSON()).toBe("no WebGL2");
+    act(() => tree.unmount());
   });
 });
 
@@ -155,5 +188,63 @@ describe("StudioSceneNavigator (web) and onVpsStateChange", () => {
     });
     act(() => tree.unmount());
     expect(onVpsStateChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("StudioSceneNavigator (web) and onSceneChange", () => {
+  it("fires once a NAVIGATION target has loaded", async () => {
+    const next = {
+      scene: { id: "scene-2", name: "Two", plane_detection: "AUTOMATIC" },
+      assets: [],
+    } as unknown as StudioSceneResponse;
+    const loadScene = jest.fn(async () => next);
+    const onSceneChange = jest.fn();
+    act(() => {
+      TestRenderer.create(
+        <StudioSceneNavigator
+          sceneData={scene("AUTOMATIC")}
+          loadScene={loadScene}
+          onSceneChange={onSceneChange}
+        />
+      );
+    });
+
+    const { navigate } = arNavigatorProps[arNavigatorProps.length - 1].viroAppProps;
+    await act(async () => navigate("scene-2"));
+
+    expect(loadScene).toHaveBeenCalledWith("scene-2");
+    expect(onSceneChange).toHaveBeenCalledTimes(1);
+    expect(onSceneChange).toHaveBeenCalledWith("scene-2", "Two");
+  });
+});
+
+describe("StudioSceneNavigator (web) and tap-to-place", () => {
+  it("leaves the AR start button uncovered until the session has started", () => {
+    const placed = {
+      id: "cube",
+      name: "Cube",
+      asset_type_name: "3D-MODEL",
+      tap_to_place: true,
+      tap_to_place_order: 0,
+      trigger_image_url: null,
+    };
+    const data = { scene: { id: "scene-1", plane_detection: "NONE" }, assets: [placed] } as unknown as StudioSceneResponse;
+    const onSessionReady = jest.fn();
+    let tree!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      tree = TestRenderer.create(
+        <StudioSceneNavigator sceneData={data} mode="ar" onSessionReady={onSessionReady} />
+      );
+    });
+    const latest = () => arNavigatorProps[arNavigatorProps.length - 1];
+    act(() => latest().viroAppProps.placementStore.seed([placed]));
+    const tapSurfaces = () => tree.root.findAll((n) => n.type === "div" && !!n.props.onPointerUp);
+    expect(tapSurfaces()).toHaveLength(0);
+
+    const session = {};
+    act(() => latest().onSessionReady(session));
+    expect(tapSurfaces()).toHaveLength(1);
+    expect(onSessionReady).toHaveBeenCalledWith(session);
+    act(() => tree.unmount());
   });
 });
