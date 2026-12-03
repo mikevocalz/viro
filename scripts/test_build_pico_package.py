@@ -143,6 +143,11 @@ class IntegrityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Compatibility JAR changed"):
             self.verify()
 
+    def test_npm_pack_json_shapes_from_npm_11_and_12(self):
+        entry = {"filename": "viro-1.0.0.tgz"}
+        self.assertEqual(pico.packed_entries(json.dumps([entry])), [entry])
+        self.assertEqual(pico.packed_entries(json.dumps({"viro": entry})), [entry])
+
     def test_bridge_must_record_this_renderer(self):
         self.update_manifest(lambda m: m["bridge"].update(builtAgainstRendererSha256="0" * 64))
         with self.assertRaisesRegex(ValueError, "against this renderer"):
@@ -181,7 +186,7 @@ class IntegrityTests(unittest.TestCase):
             path.write_bytes(data)
         result = subprocess.run(["npm", "pack", "--ignore-scripts", "--json"], cwd=root,
                                 text=True, capture_output=True, check=True)
-        packed = json.loads(result.stdout)[0]["filename"]
+        packed = pico.packed_entries(result.stdout)[0]["filename"]
         pico.verify_package(root / packed)
         with tarfile.open(root / packed, "r:gz") as archive:
             packed_shim = archive.extractfile("package/" + shim).read().decode("utf-8")
@@ -201,7 +206,7 @@ class BuildFlowTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        base = Path(self.temp.name)
+        base = Path(self.temp.name).resolve()
         self.root, self.core, self.out = base / "viro", base / "virocore", base / "output"
         self.files = fixture_files()
         for relative, data in self.files.items():
@@ -212,6 +217,10 @@ class BuildFlowTests(unittest.TestCase):
         self.write(self.root / "node_modules/.bin/react-native", b"placeholder CLI")
         self.write(self.root / "android/gradlew", b"placeholder Gradle")
         self.write(self.core / "scripts/build-pico-aar.sh", b"placeholder renderer build")
+        self.write(self.core / "android/viroreact/build.gradle",
+                   b"    implementation 'com.google.ar:core:1.51.0'\n")
+        self.write(self.root / pico.ARCORE_CLIENT, pico.json_bytes({"artifact": "core-1.51.0.aar"}))
+        self.write(self.root / "android/arcore_client/core-1.51.0.aar", b"placeholder ARCore client")
         self.new_renderer = aar("NewRenderer", True)
         self.new_bridge = aar("NewBridge")
         self.fail_bridge = False
@@ -285,6 +294,17 @@ class BuildFlowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "HEAD does not match"):
             self.build("c" * 40)
         self.assertEqual(self.seen, [])
+
+    def test_arcore_client_must_match_renderer_arcore(self):
+        self.write(self.core / "android/viroreact/build.gradle",
+                   b"    implementation 'com.google.ar:core:1.57.0'\n")
+        with self.assertRaisesRegex(ValueError, "ARCore client 1.51.0 does not match the renderer's ARCore 1.57.0"):
+            self.build()
+        self.assertEqual(self.seen, [])
+
+    def test_manifest_records_paired_arcore_version(self):
+        manifest = pico.verify_package(self.build())
+        self.assertEqual(manifest["build"]["arcoreVersion"], "1.51.0")
 
     def assert_original_pair_restored(self):
         self.assertEqual((self.root / pico.RENDERER).read_bytes(), self.files[pico.RENDERER])
