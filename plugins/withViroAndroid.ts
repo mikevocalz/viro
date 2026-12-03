@@ -254,10 +254,6 @@ export function applyViroAppBuildGradle(
     implementation project(':gvr_common')${includeARCore ? "\n    implementation project(':arcore_client')" : ""}
     implementation project(path: ':react_viro')
     implementation project(path: ':viro_renderer')
-    implementation 'androidx.media3:media3-exoplayer:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-dash:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-hls:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-smoothstreaming:1.1.1'
     implementation 'com.google.protobuf.nano:protobuf-javanano:3.1.0'
     // Required for ARCore Geospatial API
     implementation 'com.google.android.gms:play-services-location:21.0.1'${extraDependencies}`,

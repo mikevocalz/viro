@@ -167,12 +167,14 @@ class IntegrityTests(unittest.TestCase):
                 pico.check_renderer_metadata({**valid, **changes}, CORE_SHA, data)
 
     @unittest.skipUnless(shutil.which("npm"), "npm is needed for the actual packlist check")
-    def test_real_npm_pack_includes_manifest_and_both_aars(self):
+    def test_real_npm_pack_includes_pair_and_renderer_runtime_dependencies(self):
         root = Path(self.temp.name) / "npm-fixture"
         root.mkdir()
         package = json.loads(self.files["package.json"])
         package["files"] = json.loads((pico.ROOT / "package.json").read_text())["files"]
         self.files["package.json"] = pico.json_bytes(package)
+        shim = "android/viro_renderer/build.gradle"
+        self.files[shim] = (pico.ROOT / shim).read_bytes()
         for relative, data in self.files.items():
             path = root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -181,6 +183,16 @@ class IntegrityTests(unittest.TestCase):
                                 text=True, capture_output=True, check=True)
         packed = json.loads(result.stdout)[0]["filename"]
         pico.verify_package(root / packed)
+        with tarfile.open(root / packed, "r:gz") as archive:
+            packed_shim = archive.extractfile("package/" + shim).read().decode("utf-8")
+        runtime_dependencies = {
+            line.strip() for line in packed_shim.splitlines()
+            if line.strip().startswith("implementation 'androidx.media3:")
+        }
+        self.assertEqual(runtime_dependencies, {
+            f"implementation 'androidx.media3:media3-{name}:1.11.1'"
+            for name in ("exoplayer", "exoplayer-dash", "exoplayer-hls", "exoplayer-smoothstreaming")
+        })
 
 
 class BuildFlowTests(unittest.TestCase):
