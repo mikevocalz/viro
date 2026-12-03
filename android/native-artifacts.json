@@ -7,43 +7,390 @@
   },
   "renderer": {
     "path": "android/viro_renderer/viro_renderer-release.aar",
-    "sha256": "4f4540e2a749e98e6ffca54e585cdb3caccc1151159d37bdd419b84843e67dec",
+    "sha256": "2a911b0a4b6b1d0f53abb61de594ed5358bfbc32c3270a813b447a9acdd43ba0",
     "sourceRepository": "mikevocalz/virocore",
-    "sourceCommit": "4073859190e53a4a1a5feba6d70a18501fb30f8a",
+    "sourceCommit": "92ac7e11ccb32a47c7699cb76990a2762f54522e",
     "classesSha256": "26b2caa695c5fa8692ac37b3f9550bed0db18034367abad3d6efe5da18a13fd3"
   },
   "bridge": {
     "path": "android/react_viro/react_viro-release.aar",
     "sha256": "4942a3b1df3d9cf7e779cad54809b32d9f9ec10ca0bde77c9e813d5f7f6ce55f",
     "sourceRepository": "mikevocalz/viro",
-    "sourceCommit": "a005b52e2f4e346664aff218d09a947938d4ccc1",
-    "builtAgainstRendererSha256": "4f4540e2a749e98e6ffca54e585cdb3caccc1151159d37bdd419b84843e67dec"
+    "sourceCommit": "0ab2361055485d305d0df92a32aea5be021660f5",
+    "builtAgainstRendererSha256": "2a911b0a4b6b1d0f53abb61de594ed5358bfbc32c3270a813b447a9acdd43ba0"
   },
   "compatibilityClasses": {
     "path": "android/viro_renderer/main-classes/viro-renderer-main-classes.jar",
     "sha256": "0fd74f75ba18b5b0a932c9df2bb26ff4c3d1ea780308d37d1fc63f55cf729c66",
-    "sourceCommit": "a005b52e2f4e346664aff218d09a947938d4ccc1"
+    "sourceCommit": "0ab2361055485d305d0df92a32aea5be021660f5"
   },
   "build": {
     "reactNativeVersion": "0.88.1",
-    "arcoreVersion": "1.51.0",
+    "arcoreVersion": "1.57.0",
     "packageLockSha256": "e00a43b3bc79a451b705e936a8a10c115c0b75adc68e2b36f39e41b5f7211479",
     "nodeVersion": "v26.13.0",
     "npmVersion": "12.2.1",
     "renderer": {
       "repository": "mikevocalz/virocore",
-      "commit": "4073859190e53a4a1a5feba6d70a18501fb30f8a",
+      "commit": "92ac7e11ccb32a47c7699cb76990a2762f54522e",
       "dirty": false,
-      "sha256": "4f4540e2a749e98e6ffca54e585cdb3caccc1151159d37bdd419b84843e67dec",
+      "sha256": "2a911b0a4b6b1d0f53abb61de594ed5358bfbc32c3270a813b447a9acdd43ba0",
       "artifact": "viro_renderer-release.aar",
       "elf_alignment_verified": {
         "abi": "arm64-v8a",
         "min_p_align": 16384
+      },
+      "ndk": "27.1.12297006",
+      "elf": {
+        "arm64-v8a": {
+          "libBulletCollision.so": {
+            "soname": "libBulletCollision.so",
+            "needed": [
+              "libLinearMath.so",
+              "libm.so",
+              "libc++_shared.so",
+              "libdl.so",
+              "libc.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libBulletDynamics.so": {
+            "soname": "libBulletDynamics.so",
+            "needed": [
+              "libBulletCollision.so",
+              "libLinearMath.so",
+              "libm.so",
+              "libc++_shared.so",
+              "libdl.so",
+              "libc.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libBulletSoftBody.so": {
+            "soname": "libBulletSoftBody.so",
+            "needed": [
+              "libBulletDynamics.so",
+              "libBulletCollision.so",
+              "libLinearMath.so",
+              "libm.so",
+              "libc++_shared.so",
+              "libdl.so",
+              "libc.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libLinearMath.so": {
+            "soname": "libLinearMath.so",
+            "needed": [
+              "libm.so",
+              "libc++_shared.so",
+              "libdl.so",
+              "libc.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libarcore_sdk_c.so": {
+            "soname": "libarcore_sdk_c.so",
+            "needed": [
+              "libandroid.so",
+              "liblog.so",
+              "libdl.so",
+              "libc.so",
+              "libm.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libc++_shared.so": {
+            "soname": "libc++_shared.so",
+            "needed": [
+              "libc.so",
+              "libm.so",
+              "libdl.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libfreetype.so": {
+            "soname": "libfreetype.so",
+            "needed": [
+              "libz.so",
+              "libm.so",
+              "libdl.so",
+              "libc.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libgvr.so": {
+            "soname": "libgvr.so",
+            "needed": [
+              "libandroid.so",
+              "libGLESv2.so",
+              "libEGL.so",
+              "libdl.so",
+              "libGLESv1_CM.so",
+              "libjnigraphics.so",
+              "liblog.so",
+              "libc.so",
+              "libm.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libgvr_audio.so": {
+            "soname": "libgvr_audio.so",
+            "needed": [
+              "libandroid.so",
+              "liblog.so",
+              "libOpenSLES.so",
+              "libc.so",
+              "libm.so",
+              "libdl.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libopenxr_loader.so": {
+            "soname": "libopenxr_loader.so",
+            "needed": [
+              "libdl.so",
+              "liblog.so",
+              "libandroid.so",
+              "libm.so",
+              "libc.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libviro_arcore.so": {
+            "soname": "libviro_arcore.so",
+            "needed": [
+              "libarcore_sdk_c.so",
+              "liblog.so",
+              "libmediandk.so",
+              "libm.so",
+              "libdl.so",
+              "libc.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libviro_renderer.so": {
+            "soname": "libviro_renderer.so",
+            "needed": [
+              "liblog.so",
+              "libandroid.so",
+              "libjnigraphics.so",
+              "libEGL.so",
+              "libGLESv3.so",
+              "libdl.so",
+              "libgvr.so",
+              "libgvr_audio.so",
+              "libfreetype.so",
+              "libBulletCollision.so",
+              "libBulletDynamics.so",
+              "libBulletSoftBody.so",
+              "libLinearMath.so",
+              "libopenxr_loader.so",
+              "libz.so",
+              "libm.so",
+              "libc++_shared.so",
+              "libc.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          }
+        },
+        "armeabi-v7a": {
+          "libBulletCollision.so": {
+            "soname": "libBulletCollision.so",
+            "needed": [
+              "libLinearMath.so",
+              "libstdc++.so",
+              "libm.so",
+              "libc.so",
+              "libdl.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libBulletDynamics.so": {
+            "soname": "libBulletDynamics.so",
+            "needed": [
+              "libBulletCollision.so",
+              "libLinearMath.so",
+              "libstdc++.so",
+              "libm.so",
+              "libc.so",
+              "libdl.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libBulletSoftBody.so": {
+            "soname": "libBulletSoftBody.so",
+            "needed": [
+              "libBulletDynamics.so",
+              "libBulletCollision.so",
+              "libLinearMath.so",
+              "libstdc++.so",
+              "libm.so",
+              "libc.so",
+              "libdl.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libLinearMath.so": {
+            "soname": "libLinearMath.so",
+            "needed": [
+              "libstdc++.so",
+              "libm.so",
+              "libc.so",
+              "libdl.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libarcore_sdk_c.so": {
+            "soname": "libarcore_sdk_c.so",
+            "needed": [
+              "libandroid.so",
+              "liblog.so",
+              "libdl.so",
+              "libc.so",
+              "libm.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libc++_shared.so": {
+            "soname": "libc++_shared.so",
+            "needed": [
+              "libc.so",
+              "libm.so",
+              "libdl.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libfreetyped.so": {
+            "soname": "libfreetyped.so",
+            "needed": [
+              "libc.so",
+              "libdl.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libgvr.so": {
+            "soname": "libgvr.so",
+            "needed": [
+              "libandroid.so",
+              "libGLESv2.so",
+              "libEGL.so",
+              "libdl.so",
+              "libGLESv1_CM.so",
+              "libjnigraphics.so",
+              "liblog.so",
+              "libc.so",
+              "libm.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libgvr_audio.so": {
+            "soname": "libgvr_audio.so",
+            "needed": [
+              "libandroid.so",
+              "liblog.so",
+              "libOpenSLES.so",
+              "libc.so",
+              "libm.so",
+              "libdl.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libopenxr_loader.so": {
+            "soname": "libopenxr_loader.so",
+            "needed": [
+              "libdl.so",
+              "liblog.so",
+              "libandroid.so",
+              "libm.so",
+              "libc.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libviro_arcore.so": {
+            "soname": "libviro_arcore.so",
+            "needed": [
+              "libarcore_sdk_c.so",
+              "liblog.so",
+              "libmediandk.so",
+              "libm.so",
+              "libdl.so",
+              "libc.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          },
+          "libviro_renderer.so": {
+            "soname": "libviro_renderer.so",
+            "needed": [
+              "liblog.so",
+              "libandroid.so",
+              "libjnigraphics.so",
+              "libEGL.so",
+              "libGLESv3.so",
+              "libdl.so",
+              "libgvr.so",
+              "libgvr_audio.so",
+              "libfreetyped.so",
+              "libBulletCollision.so",
+              "libBulletDynamics.so",
+              "libBulletSoftBody.so",
+              "libLinearMath.so",
+              "libopenxr_loader.so",
+              "libz.so",
+              "libm.so",
+              "libc++_shared.so",
+              "libc.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          }
+        },
+        "x86_64": {
+          "libarcore_sdk_c.so": {
+            "soname": "libarcore_sdk_c.so",
+            "needed": [
+              "libandroid.so",
+              "liblog.so",
+              "libdl.so",
+              "libc.so",
+              "libm.so"
+            ],
+            "unresolved": [],
+            "unchecked_needed": []
+          }
+        }
       }
     }
   },
   "validation": {
     "bridgeCompile": "passed",
     "headsetTested": false
+  },
+  "arcoreClient": {
+    "path": "android/arcore_client/core-1.57.0.aar",
+    "sha256": "9504c8324d6ab2dfe2846bd8ce0d8a00613723caf26432e83bb84ed4d2898fb5"
   }
 }
