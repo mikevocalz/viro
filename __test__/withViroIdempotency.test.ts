@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import {
   applyViroAppBuildGradle,
+  applyViroProjectBuildGradle,
   applyViroSettingsGradle,
   withViroAndroid,
 } from "../plugins/withViroAndroid";
@@ -366,6 +367,33 @@ describe("fork modes run twice", () => {
     const block = once.slice(once.indexOf("@generated begin"), once.indexOf("@generated end"));
     expect(block).toContain("implementation 'x:layout'");
     expect(applyViroAppBuildGradle(once, false)).not.toContain("x:layout");
+  });
+
+  test("Play Services Location ships only with ARCore, at 21.4.0", () => {
+    const withAR = applyViroAppBuildGradle(gradle().contents, true);
+    const without = applyViroAppBuildGradle(gradle().contents, false);
+    expect(withAR).toContain("implementation 'com.google.android.gms:play-services-location:21.4.0'");
+    expect(without).not.toContain("play-services-location");
+    expect(without).toContain("implementation 'com.google.protobuf.nano:protobuf-javanano:3.1.0'");
+    expect(applyViroAppBuildGradle(withAR, false)).toBe(without);
+  });
+
+  test("a one-line dependencies block keeps its closing brace outside the comment", () => {
+    const oneLine = 'dependencies { implementation("com.facebook.react:react-android") }\n';
+    const once = applyViroAppBuildGradle(oneLine, false);
+    expect(once).not.toMatch(/@generated end viro-dependencies[^\n]*\}/);
+    expect(once.trimEnd().endsWith("}")).toBe(true);
+    expect(applyViroAppBuildGradle(once, false)).toBe(once);
+  });
+
+  test("the root build.gradle keeps its Android Gradle plugin and a higher minSdk", () => {
+    const rn =
+      "buildscript {\n    ext {\n        minSdkVersion = 32\n    }\n" +
+      '    dependencies {\n        classpath("com.android.tools.build:gradle")\n    }\n}\n';
+    expect(applyViroProjectBuildGradle(rn)).toBe(rn);
+    expect(applyViroProjectBuildGradle(rn.replace("= 32", "= 21"))).toContain("minSdkVersion = 24");
+    const expo = "minSdkVersion = Integer.parseInt(findProperty('android.minSdkVersion') ?: '24')\n";
+    expect(applyViroProjectBuildGradle(expo)).toBe(expo);
   });
 
   test("settings.gradle keeps lines other plugins added", () => {

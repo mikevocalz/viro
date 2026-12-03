@@ -41,6 +41,7 @@
     "perf:tracesift:init": "npx --yes @callstack/tracesift@0.3.1 init",
     "perf:tracesift": "npx --yes @callstack/tracesift@0.3.1 start",
     "test:plugin-load": "node scripts/check-plugin-loads.cjs",
+    "android-xr:prepare": "node scripts/prepare-android-xr-probe.cjs",
     "check:ios-bridge": "bash scripts/check-ios-bridge.sh",
     "test:specs-consumer": "node scripts/check-specs-consumer.cjs",
     "typecheck:specs-examples": "tsc -p tsconfig.specs-examples.json",
@@ -48,15 +49,15 @@
     "docs:specs-errors": "node scripts/specs-error-reference.cjs"
   },
   "peerDependencies": {
+    "@metavr/layout-compat": "^1.1.0",
+    "@metavr/layout-window-compat": "^1.1.0",
     "@reactvision/react-native-visionos": ">=0.86.0 <0.89.0",
     "@reactvision/viro-web-renderer": "^1.4.0",
+    "@viro-external/specs": "^0.3.0",
     "expo": ">=58.0.0 <59.0.0",
     "react": "^19.3.0",
     "react-native": ">=0.88.0 <0.89.0",
-    "react-native-web": "^0.21.0",
-    "@metavr/layout-compat": "^1.1.0",
-    "@metavr/layout-window-compat": "^1.1.0",
-    "@viro-external/specs": "^0.3.0"
+    "react-native-web": "^0.21.0"
   },
   "engines": {
     "react-native": ">=0.88.0 <0.89.0"
@@ -120,12 +121,12 @@
     "LICENSE"
   ],
   "devDependencies": {
-    "@babel/core": "^8.0.9",
-    "@babel/plugin-transform-react-jsx": "^8.0.1",
-    "@babel/preset-env": "^8.0.7",
-    "@babel/preset-typescript": "^8.0.7",
-    "@babel/standalone": "^8.0.9",
-    "@expo/config-plugins": "~58.0.12",
+    "@babel/core": "^8.1.5",
+    "@babel/plugin-transform-react-jsx": "^8.1.5",
+    "@babel/preset-env": "^8.1.5",
+    "@babel/preset-typescript": "^8.1.5",
+    "@babel/standalone": "^8.1.5",
+    "@expo/config-plugins": "~58.0.14",
     "@jest/globals": "^30.5.2",
     "@react-native-community/cli": "^20.2.0",
     "@react-native-community/cli-platform-android": "^20.2.0",
@@ -137,13 +138,13 @@
     "@reactvision/viro-web-renderer": "^1.4.0",
     "@types/babel__core": "^7.20.5",
     "@types/babel__standalone": "^7.1.9",
-    "@types/node": "^26.6.5",
-    "@types/react": "~19.3.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "~19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "ajv": "8.20.0",
     "babel-jest": "^30.5.2",
-    "expo": "~58.0.23",
+    "expo": "~58.1.1",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
     "react": "19.3.0",
@@ -151,10 +152,10 @@
     "react-native": "~0.88.1",
     "react-native-web": "^0.21.4",
     "react-test-renderer": "19.3.0",
-    "release-it": "^21.1.1",
+    "release-it": "^21.1.3",
     "ts-node": "^10.9.2",
     "typescript": "^7.0.2",
-    "vite": "^8.3.5"
+    "vite": "^8.4.1"
   },
   "bugs": {
     "url": "https://github.com/ReactVision/viro/issues"
@@ -162,8 +163,8 @@
   "homepage": "https://reactvision.xyz/viro-react",
   "author": "ReactVision, Inc",
   "dependencies": {
-    "zustand": "5.0.16",
-    "@babel/parser": "^8.0.8"
+    "@babel/parser": "^8.1.5",
+    "zustand": "5.1.0"
   },
   "bin": {
     "viro-specs": "bin/viro-specs.cjs",

@@ -13,6 +13,7 @@ android {
         mobile { dimension "device" }
         pico   { dimension "device" }
         quest  { dimension "device" }
+        androidxr { dimension "device" }
     }
 }
 
@@ -21,7 +22,14 @@ dependencies {
     // The AAR's AppTheme extends Theme.AppCompat.Light.DarkActionBar and sets colorPrimary,
     // colorPrimaryDark and colorAccent, so verify<Variant>Resources needs AppCompat to link it.
     // virocore's viroreact module, which builds this AAR, declares the same dependency.
-    api 'androidx.appcompat:appcompat:1.0.0'
+    api 'androidx.appcompat:appcompat:1.8.0'
+
+    // Local AARs do not carry Maven metadata. AVPlayer in this AAR needs these at runtime.
+    // Keep the version and playback protocols in sync with virocore's viroreact module.
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-dash:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-smoothstreaming:1.11.1'
 }
 
 // AGP 8.12+ refuses to bundle a library AAR that carries direct local .aar

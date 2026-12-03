@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+### Added
+
+- **Experimental Android XR build mode.** `android.xRMode: ["ANDROID_XR"]` generates the OpenXR activity and manifest, selects the `androidxr` dependency flavor, and routes `ViroXRSceneNavigator` through the existing immersive renderer. Android XR does not request Meta permissions or use Oculus Home on exit. Includes a diagnostic sample and clean-consumer build workflow; headset rendering and input remain unverified. See `docs/android-xr.md`.
+
 ## v3.3.0-moyo.3 — Quest hand joints reach JS
 
 ### Fixed

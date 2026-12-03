@@ -1,1 +1,7 @@
-{"sourceRepository": "mikevocalz/virocore", "sourceCommit": "bf8bd21969b0e82a97f440d56d05cb54603036d9 (feat/openxr-hand-joints-listener, merged to main as c1ec37fe7ced68f33dc76efa822cd36e3e4138bd, PR #127)", "workflowRun": null, "sha256": "3f2220aa2e44bfca74c81ffdbd7a72fcdbf340f038adce3b02cec38761e7fcf7", "packaging": "Local :viroreact:assembleRelease, NDK 27.1.12297006 (viroar, viroreact) and 27.2.12479018 (sharedCode), macOS 27.0; not a CI artifact.", "validation": "virocore scripts/verify-16kb-alignment.py: 14 libraries, 0 failures. No headset run."}
+{
+  "sourceRepository": "mikevocalz/virocore",
+  "sourceCommit": "8b2d75bddd9af5a5bd6feeaea13e059a8e3f79be",
+  "sha256": "8d0a12851525400d00e807f925a1381925714fa54464f61b24fcc08d76b4e282",
+  "packaging": "scripts/build-pico-package.py",
+  "validation": "16KB arm64 ELF alignment verified; bridge compiled; no headset run."
+}

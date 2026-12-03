@@ -10,12 +10,6 @@
 # stored in the work database.
 -keep class com.viromedia.bridge.module.VpsScanUploadWorker { <init>(...); }
 
-# Room creates WorkManager's database (WorkDatabase_Impl) through its no-argument
-# constructor by reflection. work-runtime 2.9.1 resolves Room 2.5.0, whose own
-# rule keeps the class but not the constructor, so R8 full mode removes it and
-# the app crashes at launch in androidx.startup. Room 2.6 ships this same rule.
--keep class * extends androidx.room.RoomDatabase { <init>(); }
-
 # Fabric's view manager property cache finds setters through this annotation,
 # and the module registry finds exported methods the same way.
 -keepclassmembers class com.viromedia.bridge.** {
@@ -46,3 +40,15 @@
 # @UsedByNative are kept by GVR's own rules, so R8 could remove the rest from a
 # minified VR build. Kept whole; the cost is that GVR is not shrunk.
 -keep class com.google.vr.** { *; }
+
+# ARCore is optional at runtime. The Expo plugin adds :arcore_client only when
+# xRMode includes AR, so Quest, PICO, GVR and Android XR builds do not ship it.
+# The renderer's ViroViewARCore (kept above for JNI) still refers to these
+# classes; ARSceneNavigatorModule.isARSupportedOnDevice catches the
+# NoClassDefFoundError, and nothing else reaches them without the AR platform.
+# R8 reports exactly these four as missing in such a build. In an AR build
+# :arcore_client provides them and these lines have no effect.
+-dontwarn com.google.ar.core.ArCoreApk
+-dontwarn com.google.ar.core.ArCoreApk$Availability
+-dontwarn com.google.ar.core.ArCoreApk$InstallStatus
+-dontwarn com.google.ar.core.exceptions.UnavailableUserDeclinedInstallationException
