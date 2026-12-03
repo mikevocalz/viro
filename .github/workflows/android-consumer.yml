@@ -28,6 +28,11 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # A phone build with ARCore, and a headset build without it.
+        xr-mode: ['AR,GVR', 'PICO']
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,12 +53,12 @@ jobs:
       - name: Build package
         run: npm run build
       - name: Build and check the minified consumer APK
-        run: node scripts/check-android-consumer.cjs --out "$RUNNER_TEMP/consumer"
+        run: node scripts/check-android-consumer.cjs --xr-mode "${{ matrix.xr-mode }}" --out "$RUNNER_TEMP/consumer"
       - name: Upload validation report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: viro-android-consumer-${{ github.sha }}
+          name: viro-android-consumer-${{ github.sha }}-${{ strategy.job-index }}
           if-no-files-found: warn
           retention-days: 14
           path: ${{ runner.temp }}/consumer/validation.json
