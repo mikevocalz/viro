@@ -128,9 +128,7 @@ def verify_contents(read, expected_manifest=None):
         data = read(relative)
         require(sha256(data) == client.get("sha256"), "ARCore client SHA-256 mismatch")
         check_aar(data, "ARCore client")
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            require(not any(n.endswith("/libarcore_sdk_c.so") for n in archive.namelist()),
-                    "ARCore client duplicates the renderer C API")
+        check_arcore_split(read(RENDERER), data)
     return manifest
 
 
@@ -159,6 +157,23 @@ def check_renderer_metadata(metadata, expected_commit, data):
     require(alignment.get("abi") == "arm64-v8a" and
             isinstance(alignment.get("min_p_align"), int) and alignment["min_p_align"] >= 16384,
             "Renderer has no successful 16KB arm64 ELF alignment result")
+
+
+def native_abis(data, library):
+    """ABIs whose jni/ directory in this AAR holds `library`."""
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return {n.split("/")[1] for n in archive.namelist()
+                if n.startswith("jni/") and n.endswith("/" + library) and n.count("/") == 2}
+
+
+def check_arcore_split(renderer, client):
+    """ARCore's C API comes from the renderer where it packs one, from the client elsewhere."""
+    renderer_c = native_abis(renderer, "libarcore_sdk_c.so")
+    client_c = native_abis(client, "libarcore_sdk_c.so")
+    require(not renderer_c & client_c,
+            f"ARCore client duplicates the renderer C API for {sorted(renderer_c & client_c)}")
+    missing = native_abis(client, "libarcore_sdk_jni.so") - renderer_c - client_c
+    require(not missing, f"libarcore_sdk_jni.so has no libarcore_sdk_c.so for {sorted(missing)}")
 
 
 def renderer_arcore_version(core):
