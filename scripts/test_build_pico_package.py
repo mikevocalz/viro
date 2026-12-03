@@ -39,6 +39,8 @@ def aar(name, renderer=False):
     }
     if renderer:
         files["jni/arm64-v8a/libviro_renderer.so"] = b"synthetic native library; no ELF test here"
+        # The renderer packs ARCore's C API for the ABIs it is built for.
+        files["jni/arm64-v8a/libarcore_sdk_c.so"] = b"synthetic ARCore C API"
     return zip_bytes(files)
 
 
@@ -369,6 +371,24 @@ class BuildFlowTests(unittest.TestCase):
             self.build(sync=True)
         self.assert_original_client_restored()
         self.assert_original_pair_restored()
+
+    def test_arcore_split_keeps_c_api_for_abis_the_renderer_lacks(self):
+        renderer = aar("Renderer", renderer=True)
+        client = zip_bytes({
+            "jni/arm64-v8a/libarcore_sdk_jni.so": b"jni",
+            "jni/x86_64/libarcore_sdk_jni.so": b"jni",
+            "jni/x86_64/libarcore_sdk_c.so": b"Google's copy for an ABI the renderer does not pack",
+        })
+        pico.check_arcore_split(renderer, client)
+
+    def test_arcore_split_rejects_jni_without_c_api(self):
+        renderer = aar("Renderer", renderer=True)
+        client = zip_bytes({
+            "jni/arm64-v8a/libarcore_sdk_jni.so": b"jni",
+            "jni/x86_64/libarcore_sdk_jni.so": b"jni with nothing to load",
+        })
+        with self.assertRaisesRegex(ValueError, r"no libarcore_sdk_c.so for \['x86_64'\]"):
+            pico.check_arcore_split(renderer, client)
 
     def test_sync_rejects_client_that_duplicates_renderer_c_api(self):
         self.set_new_renderer_arcore()

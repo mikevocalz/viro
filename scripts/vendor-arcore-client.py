@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Vendor Google's ARCore client AAR for :arcore_client, minus libarcore_sdk_c.so.
 
-The renderer AAR built by ViroCore already packs libarcore_sdk_c.so from its own
-`com.google.ar:core` dependency. Shipping a second copy from this module makes
-an app's mergeNativeLibs fail on the duplicate path, so this module carries
-everything else: the Java classes, libarcore_sdk_jni.so, resources and R8 rules.
+The renderer AAR built by ViroCore already packs libarcore_sdk_c.so for
+arm64-v8a and armeabi-v7a from its own `com.google.ar:core` dependency.
+Shipping a second copy for those ABIs makes an app's mergeNativeLibs fail on
+the duplicate path, so they are removed here; other ABIs keep Google's copy.
+This module carries everything else: the Java classes, libarcore_sdk_jni.so,
+resources and R8 rules.
 Both halves must come from the same ARCore release; scripts/build-pico-package.py
 refuses to pair a renderer whose ARCore version differs from this one.
 
@@ -26,7 +28,11 @@ ROOT = Path(__file__).resolve().parent.parent
 CLIENT = ROOT / "android/arcore_client"
 BRIDGE_GRADLE = ROOT / "android/viro_bridge/build.gradle"
 MAVEN = "https://dl.google.com/android/maven2/com/google/ar/core"
-STRIP = re.compile(r"jni/[^/]+/libarcore_sdk_c\.so\Z")
+# ViroCore's viroreact module packs libarcore_sdk_c.so for exactly these ABIs
+# (its abiFilters). Every other ABI keeps Google's copy, or that ABI's
+# libarcore_sdk_jni.so would have no libarcore_sdk_c.so to load.
+RENDERER_ABIS = ("arm64-v8a", "armeabi-v7a")
+STRIP = re.compile(r"jni/(%s)/libarcore_sdk_c\.so\Z" % "|".join(map(re.escape, RENDERER_ABIS)))
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\Z")
 
 
@@ -47,6 +53,8 @@ def strip_c_api(upstream):
             target.writestr(info, source.read(info.filename))
     if not removed:
         raise ValueError("Upstream AAR has no libarcore_sdk_c.so to remove; check the layout")
+    if len(removed) != len(RENDERER_ABIS):
+        raise ValueError(f"Expected libarcore_sdk_c.so for {RENDERER_ABIS}, removed {removed}")
     return out.getvalue(), removed
 
 
