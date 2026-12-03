@@ -6,6 +6,7 @@ on:
       - '.github/workflows/pico-paired-package.yml'
       - 'scripts/build-pico-package.py'
       - 'scripts/test_build_pico_package.py'
+      - 'scripts/vendor-arcore-client.py'
       - 'android/**'
       - 'package.json'
       - 'package-lock.json'
@@ -40,7 +41,7 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       # PRs build this reviewed source snapshot; dispatches require an explicit SHA.
-      VIROCORE_COMMIT: ${{ inputs.virocore_commit || '4073859190e53a4a1a5feba6d70a18501fb30f8a' }}
+      VIROCORE_COMMIT: ${{ inputs.virocore_commit || '92ac7e11ccb32a47c7699cb76990a2762f54522e' }}
     defaults:
       run:
         shell: bash
@@ -98,6 +99,7 @@ jobs:
           python3 scripts/build-pico-package.py build \
             --virocore ../virocore \
             --virocore-commit "$VIROCORE_COMMIT" \
+            --sync-arcore-client \
             --out "$RUNNER_TEMP/pico-package"
 
       - name: Upload verified package and provenance
