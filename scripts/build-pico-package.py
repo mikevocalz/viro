@@ -2,7 +2,8 @@
 """Release-owner build and verification of one pinned PICO renderer/bridge pair.
 
 Uses only Python's standard library; Android/Node build tools are required for
-`build`, but `verify` needs only Python. Never downloads an AAR or publishes npm.
+`build`, but `verify` needs only Python. Optional ARCore synchronization uses
+Google Maven and the existing checksum-verified vendor helper. Never publishes npm.
 """
 
 import argparse
@@ -26,6 +27,8 @@ MANIFEST = "android/native-artifacts.json"
 COMPATIBILITY = "android/viro_renderer/main-classes/viro-renderer-main-classes.jar"
 LEGACY_PROVENANCE = "android/viro_renderer/controller-build.json"
 ARCORE_CLIENT = "android/arcore_client/arcore-client.json"
+ARCORE_CLIENT_GRADLE = "android/arcore_client/build.gradle"
+ARCORE_BRIDGE_GRADLE = "android/viro_bridge/build.gradle"
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -113,6 +116,21 @@ def verify_contents(read, expected_manifest=None):
             "Compatibility JAR changed")
     require(compatibility.get("sourceCommit") == manifest["bridge"]["sourceCommit"],
             "Compatibility JAR must come from the bridge source checkout")
+    if "arcoreClient" in manifest:
+        client = manifest["arcoreClient"]
+        version = manifest["build"]["arcoreVersion"]
+        require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "Invalid ARCore version")
+        name = f"core-{version}.aar"
+        relative = f"android/arcore_client/{name}"
+        require(client.get("path") == relative, "Unexpected ARCore client path")
+        require(json.loads(read(ARCORE_CLIENT)).get("artifact") == name,
+                "Packaged ARCore client version differs from the renderer")
+        data = read(relative)
+        require(sha256(data) == client.get("sha256"), "ARCore client SHA-256 mismatch")
+        check_aar(data, "ARCore client")
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            require(not any(n.endswith("/libarcore_sdk_c.so") for n in archive.namelist()),
+                    "ARCore client duplicates the renderer C API")
     return manifest
 
 
@@ -143,22 +161,27 @@ def check_renderer_metadata(metadata, expected_commit, data):
             "Renderer has no successful 16KB arm64 ELF alignment result")
 
 
-def arcore_versions(root, core):
-    """The renderer packs ARCore's C API; :arcore_client ships its Java half. Same release only."""
+def renderer_arcore_version(core):
     gradle = (core / "android/viroreact/build.gradle").read_text()
     renderer = re.findall(r"['\"]com\.google\.ar:core:([0-9.]+)['\"]", gradle)
-    require(len(set(renderer)) == 1, "Expected one com.google.ar:core version in viroreact/build.gradle")
+    require(len(set(renderer)) == 1 and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", renderer[0]),
+            "Expected one com.google.ar:core version in viroreact/build.gradle")
+    return renderer[0]
+
+
+def arcore_versions(root, renderer):
+    """The renderer packs ARCore's C API; :arcore_client ships its Java half. Same release only."""
     client = json.loads((root / ARCORE_CLIENT).read_text())
     match = re.fullmatch(r"core-([0-9.]+)\.aar", str(client.get("artifact", "")))
     require(match and (root / "android/arcore_client" / client["artifact"]).is_file(),
             "android/arcore_client lacks its vendored ARCore AAR")
-    require(match.group(1) == renderer[0],
-            f"ARCore client {match.group(1)} does not match the renderer's ARCore {renderer[0]}; "
-            f"run scripts/vendor-arcore-client.py {renderer[0]}")
-    return renderer[0]
+    require(match.group(1) == renderer,
+            f"ARCore client {match.group(1)} does not match the renderer's ARCore {renderer}; "
+            f"run scripts/vendor-arcore-client.py {renderer}")
+    return renderer
 
 
-def build_package(root, core, expected_core_commit, output):
+def build_package(root, core, expected_core_commit, output, sync_arcore_client=False):
     root, core, output = root.resolve(), core.resolve(), output.resolve()
     require(COMMIT.fullmatch(expected_core_commit), "--virocore-commit must be a full 40-character Git SHA")
     bridge_commit = clean_commit(root)
@@ -171,7 +194,9 @@ def build_package(root, core, expected_core_commit, output):
                      "node_modules/.bin/react-native", "android/gradlew"):
         require((root / relative).is_file(), f"Missing {relative}; install locked build dependencies with npm ci")
     require((core / "scripts/build-pico-aar.sh").is_file(), "Pinned ViroCore lacks scripts/build-pico-aar.sh")
-    arcore = arcore_versions(root, core)
+    arcore = renderer_arcore_version(core)
+    if not sync_arcore_client:
+        arcore_versions(root, arcore)
     compatibility = (root / COMPATIBILITY).read_bytes()
     package = json.loads((root / "package.json").read_text())
     react_native = json.loads((root / "node_modules/react-native/package.json").read_text())["version"]
@@ -179,9 +204,23 @@ def build_package(root, core, expected_core_commit, output):
 
     # Failure restores the original pair and provenance. No partial package is
     # copied into --out; a successful build intentionally leaves the new pair staged.
-    staged_paths = (RENDERER, BRIDGE, MANIFEST, LEGACY_PROVENANCE, COMPATIBILITY)
+    staged_paths = {RENDERER, BRIDGE, MANIFEST, LEGACY_PROVENANCE, COMPATIBILITY}
+    arcore_path = f"android/arcore_client/core-{arcore}.aar"
+    if sync_arcore_client:
+        staged_paths.update((ARCORE_CLIENT, ARCORE_CLIENT_GRADLE, ARCORE_BRIDGE_GRADLE, arcore_path))
+        staged_paths.update(str(p.relative_to(root)) for p in
+                            (root / "android/arcore_client").glob("core-*.aar"))
     originals = {p: (root / p).read_bytes() if (root / p).exists() else None for p in staged_paths}
     try:
+        if sync_arcore_client:
+            run([sys.executable, root / "scripts/vendor-arcore-client.py", arcore], root)
+            arcore_versions(root, arcore)
+            require(f"compileOnly 'com.google.ar:core:{arcore}'" in
+                    (root / ARCORE_BRIDGE_GRADLE).read_text(),
+                    "Bridge compile dependency differs from the renderer's ARCore")
+            client_digest = sha256((root / arcore_path).read_bytes())
+            require(json.loads((root / ARCORE_CLIENT).read_text()).get("sha256") == client_digest,
+                    "Vendored ARCore client SHA-256 mismatch")
         with tempfile.TemporaryDirectory(prefix=".pico-build-", dir=output) as work_dir:
             work = Path(work_dir)
             renderer_output = work / "renderer"
@@ -246,6 +285,8 @@ def build_package(root, core, expected_core_commit, output):
                 },
                 "validation": {"bridgeCompile": "passed", "headsetTested": False},
             }
+            if sync_arcore_client:
+                manifest["arcoreClient"] = {"path": arcore_path, "sha256": client_digest}
             (root / MANIFEST).write_bytes(json_bytes(manifest))
             # Keep the older renderer-specific provenance file truthful too.
             (root / LEGACY_PROVENANCE).write_bytes(json_bytes({
@@ -290,12 +331,14 @@ def main():
     build.add_argument("--virocore", type=Path, required=True)
     build.add_argument("--virocore-commit", required=True)
     build.add_argument("--out", type=Path, required=True)
+    build.add_argument("--sync-arcore-client", action="store_true",
+                       help="Vendor the exact pinned renderer's ARCore client in this dedicated checkout")
     verify = commands.add_parser("verify", help="Verify both AARs and provenance in an existing npm tarball")
     verify.add_argument("package", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "build":
-            build_package(ROOT, args.virocore, args.virocore_commit, args.out)
+            build_package(ROOT, args.virocore, args.virocore_commit, args.out, args.sync_arcore_client)
         else:
             manifest = verify_package(args.package)
             print(f"Verified pair: renderer {manifest['renderer']['sourceCommit']} / "

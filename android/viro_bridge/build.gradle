@@ -103,7 +103,7 @@ dependencies {
     // compileOnly: the bridge compiles against the renderer's ARCore types but never
     // ships ARCore itself. An app gets it from :arcore_client, which the Expo plugin
     // adds only when xRMode includes AR.
-    compileOnly 'com.google.ar:core:1.51.0'
+    compileOnly 'com.google.ar:core:1.57.0'
     implementation project(':gvr_common')
     implementation project(':viro_renderer')
     // The renderer AAR is opaque to javac (its classes live inside a nested
