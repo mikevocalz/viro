@@ -14,15 +14,15 @@
   },
   "bridge": {
     "path": "android/react_viro/react_viro-release.aar",
-    "sha256": "985d810021629e9157e9c08fdb0c6705ae661f4baa7281c1d3b15bde12caa9bc",
+    "sha256": "e86b649d330c729fd0d7e024a1d5ba89d66706416395339c93143c244b4e9de0",
     "sourceRepository": "mikevocalz/viro",
-    "sourceCommit": "959d20f6ee851b8b4bb82d1e88095b0d1e724474",
+    "sourceCommit": "b5ff526d3cd72f521b482701a606645b0046d096",
     "builtAgainstRendererSha256": "4f4540e2a749e98e6ffca54e585cdb3caccc1151159d37bdd419b84843e67dec"
   },
   "compatibilityClasses": {
     "path": "android/viro_renderer/main-classes/viro-renderer-main-classes.jar",
     "sha256": "0fd74f75ba18b5b0a932c9df2bb26ff4c3d1ea780308d37d1fc63f55cf729c66",
-    "sourceCommit": "959d20f6ee851b8b4bb82d1e88095b0d1e724474"
+    "sourceCommit": "b5ff526d3cd72f521b482701a606645b0046d096"
   },
   "build": {
     "reactNativeVersion": "0.88.1",
