@@ -897,7 +897,6 @@ import android.os.Handler
 import android.os.Looper
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
-import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.runtime.ReactHostImpl
@@ -970,7 +969,7 @@ class VRActivity : ReactActivity() {
     override fun getMainComponentName(): String = "VRQuestScene"
 
     override fun createReactActivityDelegate(): ReactActivityDelegate =
-        object : DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled) {
+        object : DefaultReactActivityDelegate(this, mainComponentName) {
             // VRActivity destruction MUST NOT tear down the shared ReactHost.
             // MainActivity is still alive (and re-foreground after VR exit) and
             // depends on the same ReactContext. The standard delegate's

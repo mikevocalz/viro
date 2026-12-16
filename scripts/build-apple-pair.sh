@@ -32,7 +32,14 @@ mv ios/dist/ViroRenderer/ViroKit.xcframework "$backup/ViroKit.xcframework"
 bash ../virocore/scripts/build_ios_framework.sh
 ditto ../virocore/ios/dist/ViroKit.xcframework ios/dist/ViroRenderer/ViroKit.xcframework
 cp ../virocore/ios/dist/ViroKit.podspec ios/dist/ViroRenderer/
+# The bridge checkout can carry an older RN pod graph after an SDK update.
+# Resolve against the exact npm-ci version in this disposable checkout.
+rn_version="$(node -p "require('react-native/package.json').version")"
+if [[ -f ios/Podfile.lock ]] && ! grep -Fq "  - React-Core ($rn_version):" ios/Podfile.lock; then
+  mv ios/Podfile.lock "$backup/Podfile.lock"
+fi
 (cd ios && pod install)
+grep -Fq "  - React-Core ($rn_version):" ios/Podfile.lock
 for sdk in iphoneos iphonesimulator; do
   xcodebuild -workspace ios/ViroReact.xcworkspace -scheme ViroReact \
     -configuration Release -sdk "$sdk" -derivedDataPath "$backup/derived" \

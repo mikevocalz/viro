@@ -91,7 +91,10 @@ describe("Android XR Expo prebuild", () => {
       )
     );
     expect(launcherActivities.map((activity: any) => activity.$["android:name"])).toEqual([".MainActivity"]);
-    expect(fs.readFileSync(path.join(files.java, "VRActivity.kt"), "utf8")).toContain(
+    const activity = fs.readFileSync(path.join(files.java, "VRActivity.kt"), "utf8");
+    expect(activity).not.toContain("fabricEnabled");
+    expect(activity).toContain("DefaultReactActivityDelegate(this, mainComponentName)");
+    expect(activity).toContain(
       'override fun getMainComponentName(): String = "VRQuestScene"'
     );
     expect(manifest["uses-feature"]).toContainEqual({ $: {

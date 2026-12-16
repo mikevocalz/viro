@@ -1,6 +1,6 @@
 name: Android consumer release build
 
-# Installs the packed npm tarball into a fresh Expo SDK 58 app, runs Expo
+# Installs the packed npm tarball into a fresh Expo SDK 59 app, runs Expo
 # prebuild with the Viro plugin and builds a minified (R8) release APK from the
 # committed renderer and bridge AARs. scripts/check-android-consumer.cjs then
 # checks native library duplicates, 16 KB ELF alignment and the classes JNI and

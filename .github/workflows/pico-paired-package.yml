@@ -198,7 +198,19 @@ jobs:
       - name: Build Apple renderers and iOS bridge from source
         run: |
           npm ci
-          bash scripts/build-apple-pair.sh
+          log="$RUNNER_TEMP/apple-pair.log"
+          if ! bash scripts/build-apple-pair.sh >"$log" 2>&1; then
+            grep -Ei 'error:|fatal:|failed|incompatible|missing:|^\[!\]' "$log" | tail -60 | cut -c1-500 || true
+            tail -60 "$log" | cut -c1-500
+            exit 1
+          fi
+          tail -10 "$log" | cut -c1-500
+      - name: Save resolved Apple bridge dependencies
+        uses: actions/upload-artifact@v4
+        with:
+          name: viro-bridge-pods-${{ github.sha }}
+          path: viro/ios/Podfile.lock
+          if-no-files-found: error
       - name: Verify all slices and pack matching sources
         run: |
           python3 scripts/build-pico-package.py pack-native "$RUNNER_TEMP"/pico-package/*.tgz \
