@@ -124,8 +124,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends uuid-dev ninja-build
           bash .renderer-source/scripts/build-pico-aar.sh --out "$RUNNER_TEMP/renderer"
           cp "$RUNNER_TEMP/renderer/viro_renderer-release.aar" android/viro_renderer/
-          unzip -p android/viro_renderer/viro_renderer-release.aar classes.jar > android/viro_renderer/main-classes/viro-renderer-main-classes.jar
-          test -s android/viro_renderer/main-classes/viro-renderer-main-classes.jar
+          unzip -p android/viro_renderer/viro_renderer-release.aar classes.jar > "$RUNNER_TEMP/renderer/classes.jar"
+          test -s "$RUNNER_TEMP/renderer/classes.jar"
 
       - name: Generate the autolinking config
         run: |
@@ -134,4 +134,9 @@ jobs:
 
       - name: Bridge unit tests
         working-directory: android
-        run: ./gradlew -PnodeExecutable="$(command -v node)" :viro_bridge:testDebugUnitTest --console=plain
+        run: |
+          ./gradlew --no-daemon --max-workers=2 \
+            "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -PnodeExecutable="$(command -v node)" \
+            -PviroRendererClassesJar="$RUNNER_TEMP/renderer/classes.jar" \
+            :viro_bridge:testDebugUnitTest --console=plain

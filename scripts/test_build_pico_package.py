@@ -96,6 +96,65 @@ class IntegrityTests(unittest.TestCase):
         self.assertEqual(result["renderer"]["sourceCommit"], CORE_SHA)
         self.assertEqual(result["bridge"]["sourceCommit"], BRIDGE_SHA)
 
+    def test_native_package_checks_apple_payloads_against_both_source_pins(self):
+        for path in pico.APPLE_FILES:
+            self.files[path] = path.encode()
+        apple = pico.apple_metadata(self.files.__getitem__, BRIDGE_SHA, CORE_SHA)
+        self.files[pico.APPLE] = pico.json_bytes(apple)
+        write_tar(self.archive, self.files)
+        pico.verify_package(self.archive, expected_apple=apple)
+        self.files[pico.APPLE_FILES[0]] = b"stale renderer"
+        write_tar(self.archive, self.files)
+        with self.assertRaisesRegex(ValueError, "Apple payload differs"):
+            pico.verify_package(self.archive, expected_apple=apple)
+        del self.files[pico.APPLE_FILES[0]]
+        write_tar(self.archive, self.files)
+        with self.assertRaisesRegex(ValueError, "exactly one regular file"):
+            pico.verify_package(self.archive, expected_apple=apple)
+
+    def test_apple_job_rejects_different_git_revisions_before_copying(self):
+        write_tar(self.archive, self.files)
+        for bridge, core in [(CORE_SHA, CORE_SHA), (BRIDGE_SHA, BRIDGE_SHA)]:
+            with self.assertRaisesRegex(ValueError, "sources differ"):
+                pico.stage_android(Path(self.temp.name), self.archive, bridge, core)
+
+    def test_only_android_outputs_are_copied_from_the_android_job(self):
+        root = Path(self.temp.name)
+        for path in [pico.RENDERER, pico.BRIDGE, pico.COMPATIBILITY, pico.APPLE]:
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / pico.COMPATIBILITY).write_bytes(self.files[pico.COMPATIBILITY])
+        self.files[pico.LEGACY_PROVENANCE] = b"{}"
+        self.files[pico.APPLE] = b"old"
+        (root / pico.APPLE).write_bytes(b"new")
+        write_tar(self.archive, self.files)
+        pico.stage_android(root, self.archive, BRIDGE_SHA, CORE_SHA)
+        self.assertEqual((root / pico.APPLE).read_bytes(), b"new")
+        pico.verify_contents(lambda path: (root / path).read_bytes() if path != "package.json" else self.files[path])
+
+    def test_native_pack_verifies_real_npm_layout(self):
+        root = Path(self.temp.name) / "viro"
+        for path in [pico.RENDERER, pico.BRIDGE, pico.COMPATIBILITY, *pico.APPLE_FILES]:
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / pico.COMPATIBILITY).write_bytes(self.files[pico.COMPATIBILITY])
+        (root / "package.json").write_bytes(self.files["package.json"])
+        for path in pico.APPLE_FILES:
+            (root / path).write_bytes(path.encode())
+        self.files[pico.LEGACY_PROVENANCE] = b"{}"
+        write_tar(self.archive, self.files)
+        output = root.parent / "out"
+        real_run = pico.run
+
+        def run(args, cwd, capture=False):
+            if args[0] == "git":
+                return BRIDGE_SHA if cwd == root else CORE_SHA
+            return real_run(args, cwd, capture)
+
+        with mock.patch.object(pico, "run", side_effect=run):
+            pico.pack_native(root, self.archive, CORE_SHA, output)
+        manifest = json.loads((output / "ios-build.json").read_text())
+        self.assertEqual(manifest["virocoreCommit"], CORE_SHA)
+        pico.verify_package(next(output.glob("*.tgz")), expected_apple=manifest)
+
     def test_missing_artifact_or_manifest_rejected(self):
         for path in (pico.RENDERER, pico.BRIDGE, pico.MANIFEST):
             with self.subTest(path=path):

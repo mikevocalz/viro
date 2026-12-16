@@ -109,7 +109,67 @@ def verify_contents(read, expected_manifest=None):
     return manifest
 
 
-def verify_package(package_path, expected_manifest=None):
+APPLE = "ios/dist/ios-build.json"
+APPLE_FILES = [
+    *(f"ios/dist/ViroRenderer/ViroKit.xcframework/{s}/ViroKit.framework/ViroKit"
+      for s in ("ios-arm64", "ios-arm64-simulator")),
+    *(f"ios/dist/lib/ViroReact.xcframework/{s}/libViroReact.a"
+      for s in ("ios-arm64", "ios-arm64-simulator")),
+    *(f"ios/dist/ViroRendererVisionOS/ViroKit.xcframework/{s}/{path}"
+      for s in ("xros-arm64", "xros-arm64_x86_64-simulator")
+      for path in ("libViroKitVisionOS.a", "Headers/ViroKit/ViroKit.h")),
+    "ios/dist/ViroRendererVisionOS/ViroShadersSource.txt",
+]
+
+
+def apple_metadata(read, bridge, core):
+    checksums = {}
+    for path in APPLE_FILES:
+        data = read(path)
+        require(data and not data.startswith(b"version https://git-lfs"), f"Missing Apple payload: {path}")
+        checksums[path] = sha256(data)
+    return {"schemaVersion": 1, "viroCommit": bridge, "virocoreCommit": core, "sha256": checksums}
+
+
+def stage_android(root, package_path, bridge, core):
+    """Copy only the verified Android outputs. Ignore the Android job's stale Apple files."""
+    manifest = verify_package(package_path)
+    require(manifest["bridge"]["sourceCommit"] == bridge, "Android and Apple Viro sources differ")
+    require(manifest["renderer"]["sourceCommit"] == core, "Android and Apple ViroCore sources differ")
+    require(sha256((root / COMPATIBILITY).read_bytes()) == manifest["compatibilityClasses"]["sha256"],
+            "Compatibility JAR differs across jobs")
+    with tarfile.open(package_path, "r:gz") as archive:
+        for path in (RENDERER, BRIDGE, MANIFEST, LEGACY_PROVENANCE):
+            entries = [e for e in archive.getmembers() if e.name == "package/" + path]
+            require(len(entries) == 1 and entries[0].isfile(), f"Invalid Android output: {path}")
+            (root / path).write_bytes(archive.extractfile(entries[0]).read())
+    return manifest
+
+
+def pack_native(root, android_package, core, output):
+    """Finish an Apple build in CI with the Android pair from the same workflow."""
+    bridge = run(["git", "rev-parse", "HEAD"], root, True).strip()
+    require(run(["git", "rev-parse", "HEAD"], root.parent / "virocore", True).strip() == core,
+            "Apple renderer does not match pin")
+    manifest = stage_android(root, android_package, bridge, core)
+    apple = apple_metadata(lambda p: (root / p).read_bytes(), bridge, core)
+    (root / APPLE).write_bytes(json_bytes(apple))
+    output.mkdir(parents=True, exist_ok=False)
+    with tempfile.TemporaryDirectory(dir=output) as staging:
+        result = json.loads(run(["npm", "pack", "--ignore-scripts", "--json",
+                                 "--pack-destination", staging], root, True))
+        require(len(result) == 1, "Expected one native tarball")
+        name = result[0]["filename"]
+        require(Path(name).name == name and name.endswith(".tgz"), "Invalid package name")
+        packed = Path(staging) / name
+        verify_package(packed, manifest, apple)
+        (output / "package.sha256").write_text(f"{sha256(packed.read_bytes())}  {name}\n")
+        (output / "ios-build.json").write_bytes(json_bytes(apple))
+        (output / "native-artifacts.json").write_bytes(json_bytes(manifest))
+        packed.replace(output / name)
+
+
+def verify_package(package_path, expected_manifest=None, expected_apple=None):
     with tarfile.open(package_path, "r:gz") as archive:
         entries = {}
         for entry in archive.getmembers():
@@ -121,7 +181,13 @@ def verify_package(package_path, expected_manifest=None):
                     f"Package must contain exactly one regular file: {relative}")
             return archive.extractfile(matches[0]).read()
 
-        return verify_contents(read, expected_manifest)
+        manifest = verify_contents(read, expected_manifest)
+        if expected_apple is not None:
+            require(json.loads(read(APPLE)) == expected_apple, "Apple manifest differs from build")
+            require(apple_metadata(read, manifest["bridge"]["sourceCommit"],
+                                   manifest["renderer"]["sourceCommit"]) == expected_apple,
+                    "Apple payload differs from build")
+        return manifest
 
 
 def check_renderer_metadata(metadata, expected_commit, data):
@@ -266,12 +332,18 @@ def main():
     build.add_argument("--virocore", type=Path, required=True)
     build.add_argument("--virocore-commit", required=True)
     build.add_argument("--out", type=Path, required=True)
+    native = commands.add_parser("pack-native", help="Combine matching Android and freshly built Apple outputs")
+    native.add_argument("android_package", type=Path)
+    native.add_argument("--virocore-commit", required=True)
+    native.add_argument("--out", type=Path, required=True)
     verify = commands.add_parser("verify", help="Verify both AARs and provenance in an existing npm tarball")
     verify.add_argument("package", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "build":
             build_package(ROOT, args.virocore, args.virocore_commit, args.out)
+        elif args.command == "pack-native":
+            pack_native(ROOT, args.android_package, args.virocore_commit, args.out.resolve())
         else:
             manifest = verify_package(args.package)
             print(f"Verified pair: renderer {manifest['renderer']['sourceCommit']} / "

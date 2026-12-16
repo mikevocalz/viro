@@ -98,7 +98,6 @@ dependencies {
     // HandUpdatePayloadTest builds the onHandUpdate payload with JavaOnlyMap /
     // JavaOnlyArray and reads the renderer's ViroViewOpenXR.HandJoints layout.
     testImplementation("com.facebook.react:react-android:${reactNativeVersion}")
-    testImplementation files('../viro_renderer/main-classes/viro-renderer-main-classes.jar')
     // compileOnly: the bridge compiles against the renderer's ARCore types but never
     // ships ARCore itself. An app gets it from :arcore_client, which the Expo plugin
     // adds only when xRMode includes AR.
@@ -120,8 +119,10 @@ dependencies {
             throw new GradleException("viroRendererClassesJar does not exist: ${selectedRendererClasses}")
         }
         compileOnly files(selectedRendererClasses)
+        testImplementation files(selectedRendererClasses)
     }
     compileOnly files('../viro_renderer/main-classes/viro-renderer-main-classes.jar')
+    testImplementation files('../viro_renderer/main-classes/viro-renderer-main-classes.jar')
     implementation 'com.google.android.exoplayer:exoplayer:2.19.1'
     implementation 'com.google.protobuf.nano:protobuf-javanano:3.1.0'
     implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
