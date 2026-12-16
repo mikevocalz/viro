@@ -114,7 +114,7 @@ function isSample(value: unknown): value is ViroPhysicsSample {
     vec(s.r) &&
     vec(s.v) &&
     vec(s.w) &&
-    typeof s.tick === "number"
+    typeof s.tick === "number" && Number.isSafeInteger(s.tick) && s.tick >= 0
   );
 }
 
@@ -222,7 +222,7 @@ export class ViroPhysicsReplicator {
     } finally {
       body.reading = false;
     }
-    if (!this.bodies.has(id) || !body.owned) return;
+    if (this.bodies.get(id) !== body || !body.owned || !this.isOwner(id)) return;
 
     const last = body.lastSent;
     let v: ViroVec3 = ZERO;
@@ -263,7 +263,8 @@ export class ViroPhysicsReplicator {
     if (owned) {
       // Continue the tick count from what the viewers have seen, so they do
       // not drop the new owner's first samples as stale.
-      body.tick = Math.max(body.tick, body.received?.tick ?? 0);
+      const existing = this.client.get(id)?.fields.physics;
+      body.tick = Math.max(body.tick, body.received?.tick ?? 0, isSample(existing) ? existing.tick : 0);
       body.lastSent = undefined;
       body.lastSentAt = undefined;
     } else {

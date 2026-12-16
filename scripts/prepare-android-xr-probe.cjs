@@ -19,7 +19,8 @@ if (outIndex !== -1 && !process.argv[outIndex + 1]) {
 const out = path.resolve(outIndex === -1 ? path.join(repo, "build", "android-xr-probe") : process.argv[outIndex + 1]);
 const build = process.argv.includes("--build");
 assert(!fs.existsSync(out), `Output already exists: ${out}. Choose a new --out directory.`);
-assert(fs.existsSync(path.join(repo, "dist", "plugins", "withViro.js")), "Run npm run build first.");
+const paired = process.env.VIRO_XR_PACKAGE;
+if (!paired) assert(fs.existsSync(path.join(repo, "dist", "plugins", "withViro.js")), "Run npm run build first.");
 fs.mkdirSync(path.join(out, "vendor"), { recursive: true });
 
 function run(command, args, cwd = out) {
@@ -64,11 +65,19 @@ async function main() {
   // that produced the tarball while installation or Gradle is still running.
   const sourceCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
   const sourceDirty = Boolean(execFileSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" }).trim());
-  const packed = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", path.join(out, "vendor")], {
-    cwd: repo, encoding: "utf8",
-  }));
-  // npm 11 prints a list, npm 12 an object keyed by package name.
-  const tarball = (Array.isArray(packed) ? packed : Object.values(packed))[0].filename;
+  let tarball;
+  if (paired) {
+    tarball = "paired.tgz";
+    const copy = path.join(out, "vendor", tarball);
+    fs.copyFileSync(paired, copy);
+    run("python3", ["scripts/build-pico-package.py", "verify", copy], repo);
+  } else {
+    const packed = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", path.join(out, "vendor")], {
+      cwd: repo, encoding: "utf8",
+    }));
+    // npm 11 prints a list, npm 12 an object keyed by package name.
+    tarball = (Array.isArray(packed) ? packed : Object.values(packed))[0].filename;
+  }
   fs.cpSync(path.join(repo, "examples", "android-xr"), out, { recursive: true });
   fs.writeFileSync(path.join(out, "package.json"), JSON.stringify({
     name: "viro-android-xr-probe",
@@ -97,8 +106,17 @@ async function main() {
   // resolve. --strict-peer-deps also fails on conflicts among optional peers
   // the probe never installs (@expo/cli -> expo-router ->
   // react-server-dom-webpack 19.3.1, which wants react ^19.3.1 while
-  // react-native 0.88.1 is built for react 19.3.0).
+  // react-native 0.89.1 is built for react 19.3.0).
   run("npm", ["install", "--ignore-scripts", "--legacy-peer-deps=false", "--no-audit", "--no-fund", "--loglevel=error"]);
+  let rendererCommit = null;
+  if (paired) {
+    const manifest = JSON.parse(fs.readFileSync(
+      path.join(out, "node_modules", "@reactvision", "react-viro", "android", "native-artifacts.json"), "utf8"
+    ));
+    assert.equal(manifest.bridge.sourceCommit, sourceCommit, "Android XR bridge source mismatch");
+    rendererCommit = manifest.renderer.sourceCommit;
+    assert.equal(rendererCommit, process.env.VIROCORE_COMMIT, "Android XR renderer source mismatch");
+  }
   run("npm", ["run", "typecheck"]);
   const expo = path.join(out, "node_modules", "expo", "bin", "cli");
   run(process.execPath, [expo, "prebuild", "--platform", "android", "--no-install", "--clean"]);
@@ -117,7 +135,8 @@ async function main() {
 
   let apkSha256 = null;
   if (build) {
-    // A production build: the Expo template minifies release builds with R8.
+    const properties = fs.readFileSync(path.join(out, "android", "gradle.properties"), "utf8");
+    assert.match(properties, /^android\.enableMinifyInReleaseBuilds=true$/m, "Expected a minified Android XR release");
     // The bridge's consumer rules cover the GVR telemetry references to
     // classes Google never published.
     run(path.join(out, "android", "gradlew"), [
@@ -152,6 +171,7 @@ async function main() {
   const report = {
     sourceCommit,
     sourceDirty,
+    rendererCommit,
     packageSha256: crypto.createHash("sha256").update(fs.readFileSync(path.join(out, "vendor", tarball))).digest("hex"),
     consumerTypecheck: "passed",
     cleanPrebuild: "passed",

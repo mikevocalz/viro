@@ -27,6 +27,7 @@ import {
   pauseViroAnimationPass,
   planViroAnimation,
   recordViroAnimationPass,
+  resetViroAnimationPose,
   resolveViroAnimation,
   resumeViroAnimationPass,
   startViroAnimationStep,
@@ -429,9 +430,9 @@ export function useViroAnimation(
         takeOver();
         if (!s.playback) return;
         if (options?.mode === "reset") {
-          // Ended where it is, so the next play starts it over.
-          s.playback.dispose(true);
+          s.playback.dispose();
           s.playback = null;
+          resetViroAnimationPose(latest.current.scene, node, latest.current.base);
         } else {
           s.playback.setRun(false);
         }

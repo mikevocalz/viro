@@ -152,6 +152,19 @@ describe("playAnimation on the web", () => {
     expect(scene().startAnimation).toHaveBeenCalledTimes(2);
   });
 
+  test("reset restores the authored pose before replaying a relative animation", () => {
+    mount();
+    play("rise");
+    act(() => jest.advanceTimersByTime(250));
+    stop({ mode: "reset" });
+    expect(scene().setNodePosition).toHaveBeenLastCalledWith(NODE, 0, 0, 0);
+    expect(scene().setNodeRotation).toHaveBeenLastCalledWith(NODE, 0, 0, 0);
+    expect(scene().setNodeScale).toHaveBeenLastCalledWith(NODE, 1, 1, 1);
+    expect(scene().setNodeOpacity).toHaveBeenLastCalledWith(NODE, 1);
+    play("rise");
+    expect(scene().setNodePosition).toHaveBeenLastCalledWith(NODE, 0, 1, 0);
+  });
+
   test("stop reset ends the clip, so the next play starts it over", () => {
     mount();
     play("Run");

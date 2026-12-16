@@ -4,6 +4,19 @@ This is the first-device probe for the experimental `ANDROID_XR` build mode.
 It uses Viro's existing C++/OpenXR renderer. Android XR device validation is
 pending; a successful build is not proof of stereo rendering or tracking.
 
+## Verify the paired renderer
+
+The paired package workflow builds a separate Android XR APK from the Android
+tarball it just produced. It verifies both AARs, matches the bridge to the
+checked-out Viro revision and the renderer to the ViroCore pin, and records
+the package and APK hashes in `validation.json`. Use the paired APK for
+headset tests of native changes.
+
+To reproduce that run, check out the bridge commit, run `npm ci`, and set
+`VIRO_XR_PACKAGE` to the downloaded Android tarball and `VIROCORE_COMMIT`
+to the renderer commit from the same build. Run the APK command below.
+Without those variables the probe uses the checkout's packaged binaries.
+
 ## Prepare a standalone app
 
 From the Viro repository root, with Node 24:

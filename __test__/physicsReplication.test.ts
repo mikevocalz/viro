@@ -63,6 +63,25 @@ describe("ViroPhysicsReplicator", () => {
     now = 1000;
   });
 
+  it("continues the room tick across registration and replacement, ignoring late reads", async () => {
+    const room = new FakeRoom("me");
+    room.setOwner("ball", "me");
+    const zero = [0, 0, 0];
+    room.set("ball", { physics: { p: zero, r: zero, v: zero, w: zero, tick: 100 } });
+    const rep = new ViroPhysicsReplicator(room, { now: clock });
+    const pose: ViroPhysicsPose = { position: [0, 1, 0], rotation: [0, 0, 0] };
+    rep.register("ball", { read: () => pose, apply: jest.fn() });
+    await rep.tick();
+    let resolve!: (value: ViroPhysicsPose) => void;
+    rep.register("ball", { read: () => new Promise<ViroPhysicsPose>((done) => { resolve = done; }), apply: jest.fn() });
+    const pending = rep.tick();
+    rep.register("ball", { read: () => pose, apply: jest.fn() });
+    await rep.tick();
+    resolve(pose);
+    await pending;
+    expect(room.writes.map(({ fields }) => (fields.physics as { tick: number }).tick)).toEqual([100, 101, 102]);
+  });
+
   it("writes owned bodies by ticks, with velocity from the last sample", async () => {
     const room = new FakeRoom("me");
     room.setOwner("ball", "me");
