@@ -4,6 +4,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { withViroAndroid } from "../plugins/withViroAndroid";
+import { wrapGeneratedBlock } from "../plugins/util/generatedBlock";
 import {
   META_SPATIAL_LAYOUT_BEGIN,
   META_SPATIAL_LAYOUT_END,
@@ -132,6 +133,31 @@ describe("android.metaSpatialLayout", () => {
     expect(gradle).toMatch(/productFlavors\s*\{[\s\S]*quest/);
     expect(gradle).not.toContain("com.meta.metavrx");
     expect(warn).toHaveBeenCalledWith(META_SPATIAL_LAYOUT_FLAVOR_WARNING);
+  });
+});
+
+describe("Android Media3 runtime ownership", () => {
+  test("replaces generated legacy pins, leaves manual Media3 alone and keeps the renderer project", async () => {
+    const oldGenerated = wrapGeneratedBlock(
+      "viro-dependencies",
+      "    implementation 'androidx.media3:media3-exoplayer:1.1.1'\n" +
+        "    implementation 'androidx.media3:media3-exoplayer-hls:1.1.1'",
+      "//",
+      "    "
+    );
+    const manual = "    implementation 'androidx.media3:media3-ui:1.11.1'";
+    const root = makeProject(PLAIN_APP_GRADLE.replace(
+      '    implementation("com.facebook.react:react-android")',
+      '    implementation("com.facebook.react:react-android")\n' + oldGenerated + "\n" + manual
+    ));
+    const gradle = await prebuild(root);
+    expect(gradle).not.toContain("androidx.media3:media3-exoplayer");
+    expect(gradle).toContain(manual);
+    expect(gradle.match(/implementation project\(path: ':viro_renderer'\)/g)).toHaveLength(1);
+    const rebuilt = await prebuild(root);
+    expect(rebuilt).not.toContain("androidx.media3:media3-exoplayer");
+    expect(rebuilt).toContain(manual);
+    expect(rebuilt.match(/implementation project\(path: ':viro_renderer'\)/g)).toHaveLength(1);
   });
 });
 

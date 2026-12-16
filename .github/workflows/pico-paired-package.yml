@@ -8,6 +8,7 @@ on:
       - 'scripts/test_build_pico_package.py'
       - 'scripts/build-apple-pair.sh'
       - 'ios/**'
+      - 'scripts/vendor-arcore-client.py'
       - 'android/**'
       - 'package.json'
       - 'package-lock.json'
@@ -23,17 +24,17 @@ permissions:
 
 env:
   # PRs build this reviewed source snapshot; dispatches require an explicit SHA.
-  VIROCORE_COMMIT: ${{ inputs.virocore_commit || '6edfb8f292b6e0806ed5133a2c5010dc10785675' }}
+  VIROCORE_COMMIT: ${{ inputs.virocore_commit || 'c2d44e1ad0df3f9fe8d60b5ec270fa0cfd890eed' }}
 
 jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Test pair packaging and failure paths
@@ -50,7 +51,7 @@ jobs:
         shell: bash
         working-directory: viro
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: viro
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -59,20 +60,20 @@ jobs:
       - name: Require an immutable renderer source pin
         run: '[[ "$VIROCORE_COMMIT" =~ ^[0-9a-f]{40}$ ]]'
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: mikevocalz/virocore
           ref: ${{ env.VIROCORE_COMMIT }}
           path: virocore
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: viro/package-lock.json
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -84,7 +85,7 @@ jobs:
           set -euo pipefail
           NDK_VER="$(sed -nE 's/^[[:space:]]*ndkVersion[[:space:]]*=?[[:space:]]*"([0-9.]+)".*/\1/p' ../virocore/android/viroreact/build.gradle | head -1)"
           test -n "$NDK_VER"
-          sdkmanager "ndk;$NDK_VER" "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager "ndk;$NDK_VER" "platforms;android-37.0" "build-tools;37.0.0"
           test -d "$ANDROID_HOME/ndk/$NDK_VER"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VER" >> "$GITHUB_ENV"
 
@@ -103,10 +104,11 @@ jobs:
           python3 scripts/build-pico-package.py build \
             --virocore ../virocore \
             --virocore-commit "$VIROCORE_COMMIT" \
+            --sync-arcore-client \
             --out "$RUNNER_TEMP/pico-package"
 
       - name: Upload verified package and provenance
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: viro-pico-package-${{ github.sha }}-${{ env.VIROCORE_COMMIT }}
           retention-days: 14

@@ -9,6 +9,11 @@ SPECS premium components now render through ViroUI on the Viro side. The card ow
 Integrates ReactVision 3.4 and 3.5, including ViroUI, ReportOnly drags, ViroSynth and the 1.5 web renderer. Use a matching fork renderer and bridge build for native applications.
 
 The Moyo fork adds optional `background`, `onMoveStart`, `onMove`, `onMoveEnd` and `controlledPosition` props to `ViroUICard`. External panels can supply their own texture or mesh and snap on release. The built-in bar and four corners still handle movement and resizing.
+## Unreleased
+
+### Added
+
+- **Experimental Android XR build mode.** `android.xRMode: ["ANDROID_XR"]` generates the OpenXR activity and manifest, selects the `androidxr` dependency flavor, and routes `ViroXRSceneNavigator` through the existing immersive renderer. Android XR does not request Meta permissions or use Oculus Home on exit. Includes a diagnostic sample and clean-consumer build workflow; headset rendering and input remain unverified. See `docs/android-xr.md`.
 
 ## v3.3.0-moyo.3 — Quest hand joints reach JS
 

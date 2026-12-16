@@ -47,6 +47,7 @@ jest.mock("react", () => ({
 }));
 jest.mock("../components/Utilities/ViroPlatform", () => ({
   isQuest: true,
+  isXRHeadset: true,
   isMetaHorizonXR: true,
   isPico: false,
   isVisionOS: false,

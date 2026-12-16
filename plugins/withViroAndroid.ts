@@ -40,13 +40,26 @@ import {
 import { ViroConfigurationOptions, XrMode } from "./withViro";
 import { assertMetaVrGlassesXrMode, resolveMetaDefaultDeviceTargets } from "./metaTargeting";
 
-const XR_MODES = ["AR", "GVR", "OVR_MOBILE", "QUEST", "PICO"];
+const XR_MODES: readonly string[] = ["AR", "GVR", "OVR_MOBILE", "QUEST", "PICO", "ANDROID_XR"];
 
-const resolveXrModes = (options: ViroConfigurationOptions): string[] => {
+/**
+ * The selected Android xRModes, deduplicated. ANDROID_XR selects the Google
+ * runtime's launch contract and the `androidxr` renderer flavor, so it must
+ * be the only mode in its build.
+ */
+export const resolveXrModes = (options: ViroConfigurationOptions): string[] => {
   const xrMode = options.android?.xRMode as XrMode | XrMode[] | undefined;
-  if (Array.isArray(xrMode)) return xrMode.filter((mode) => XR_MODES.includes(mode));
-  if (typeof xrMode === "string" && XR_MODES.includes(xrMode)) return [xrMode];
-  return ["AR", "GVR"];
+  const modes = Array.isArray(xrMode)
+    ? xrMode.filter((mode) => XR_MODES.includes(mode))
+    : typeof xrMode === "string" && XR_MODES.includes(xrMode)
+      ? [xrMode]
+      : ["AR", "GVR"];
+  if (modes.includes("ANDROID_XR") && modes.some((mode) => mode !== "ANDROID_XR")) {
+    throw new Error(
+      "[Viro] ANDROID_XR requires its own Android build; do not combine it with other xRMode values."
+    );
+  }
+  return [...new Set(modes)];
 };
 
 /**
@@ -118,12 +131,26 @@ const withBranchAndroid: ConfigPlugin<ViroConfigurationOptions> = (config, props
         );
       }
 
+      // A prebuild over an existing android/ keeps the packages an earlier
+      // xRMode registered. Remove every Viro package line and write the
+      // selected set again, or a QUEST to ANDROID_XR switch registers both
+      // platforms in one APK.
+      data = data
+        .split("\n")
+        .filter(
+          (line) =>
+            !/^\s*(?:packages\.)?add\((?:new )?ReactViroPackage\(ReactViroPackage\.ViroPlatform\.\w+\)\);?\s*$/.test(
+              line
+            )
+        )
+        .join("\n");
+
       let target = "";
       for (const viroConfig of viroPluginConfig) {
         if (isJava) {
           target =
             target +
-            `      packages.add(new ReactViroPackage(ReactViroPackage.ViroPlatform.${viroConfig}))\n`;
+            `      packages.add(new ReactViroPackage(ReactViroPackage.ViroPlatform.${viroConfig}));\n`;
         } else {
           // Use proper Kotlin syntax for newer formats
           target =
@@ -183,23 +210,25 @@ const withBranchAndroid: ConfigPlugin<ViroConfigurationOptions> = (config, props
   ]);
 };
 
+/**
+ * The renderer and bridge AARs declare minSdk 24. Raises a lower literal
+ * `minSdkVersion` in the root build.gradle to 24 and leaves a higher one (a
+ * Quest or Android XR app) alone. Expo SDK 58 sets minSdk through
+ * expo-root-project instead, so its template has no line to change.
+ */
+export const VIRO_MIN_SDK = 24;
+
+export function applyViroProjectBuildGradle(contents: string): string {
+  return contents.replace(
+    /(minSdkVersion\s*=\s*)(\d+)/,
+    (match, prefix: string, value: string) =>
+      Number(value) < VIRO_MIN_SDK ? `${prefix}${VIRO_MIN_SDK}` : match
+  );
+}
+
 const withViroProjectBuildGradle = (config: ExpoConfig) =>
   withProjectBuildGradle(config, async (newConfig) => {
-    newConfig.modResults.contents = newConfig.modResults.contents.replace(
-      /minSdkVersion.*/,
-      `minSdkVersion = 24`
-    );
-
-    // Ensure New Architecture is enabled
-    //if (!newConfig.modResults.contents.includes("newArchEnabled=true")) {
-    //  newConfig.modResults.contents +=
-    //    "\n// ViroReact requires New Architecture\nnewArchEnabled=true\n";
-    //}
-
-    newConfig.modResults.contents = newConfig.modResults.contents.replace(
-      /classpath\("com.android.tools.build:gradle.*/,
-      `classpath('com.android.tools.build:gradle:4.1.1')`
-    );
+    newConfig.modResults.contents = applyViroProjectBuildGradle(newConfig.modResults.contents);
     return newConfig;
   });
 
@@ -254,13 +283,12 @@ export function applyViroAppBuildGradle(
     implementation project(':gvr_common')${includeARCore ? "\n    implementation project(':arcore_client')" : ""}
     implementation project(path: ':react_viro')
     implementation project(path: ':viro_renderer')
-    implementation 'androidx.media3:media3-exoplayer:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-dash:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-hls:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-smoothstreaming:1.1.1'
-    implementation 'com.google.protobuf.nano:protobuf-javanano:3.1.0'
-    // Required for ARCore Geospatial API
-    implementation 'com.google.android.gms:play-services-location:21.0.1'${extraDependencies}`,
+    // GVR's sdk-common classes are generated protobuf-nano messages.
+    implementation 'com.google.protobuf.nano:protobuf-javanano:3.1.0'${
+      includeARCore
+        ? "\n    // ARCore's Geospatial API reads the device location through this.\n    implementation 'com.google.android.gms:play-services-location:21.4.0'"
+        : ""
+    }${extraDependencies}`,
       "//",
       "    "
     );
@@ -276,17 +304,21 @@ export function applyViroAppBuildGradle(
     `implementation "com.facebook.react:react-native:+"  // From node_modules${viroNewArchDependencies}`
   );
 
-  // Add Viro dependencies for new architecture (primary)
+  // Add Viro dependencies for new architecture (primary). Code after the
+  // anchor on the same line (`dependencies { implementation(...) }`) moves
+  // below the end marker; left in place it would sit inside that comment.
   contents = contents.replace(
-    /implementation\("com.facebook.react:react-android"\)/,
-    `implementation("com.facebook.react:react-android")${viroNewArchDependencies}`
+    /implementation\("com.facebook.react:react-android"\)([^\n]*)/,
+    (_match, tail: string) =>
+      `implementation("com.facebook.react:react-android")${viroNewArchDependencies}` +
+      (tail.trim() ? `\n${tail}` : tail)
   );
   return contents;
 }
 
 /**
  * :react_viro and :viro_renderer declare a "device" flavor dimension (mobile,
- * pico, quest). An app without that dimension cannot pick a variant, so this
+ * pico, quest, androidxr). An app without that dimension cannot pick a variant, so this
  * defaults it from xRMode. An app that defines its own device flavors, or
  * already has the line, is left alone.
  */
@@ -297,7 +329,13 @@ export function applyViroDeviceDimension(contents: string, xrModes: string[]): s
   ) {
     return contents;
   }
-  const device = xrModes.includes("QUEST") ? "quest" : xrModes.includes("PICO") ? "pico" : "mobile";
+  const device = xrModes.includes("ANDROID_XR")
+    ? "androidxr"
+    : xrModes.includes("QUEST")
+      ? "quest"
+      : xrModes.includes("PICO")
+        ? "pico"
+        : "mobile";
   return contents.replace(
     /defaultConfig\s*\{/,
     (match) => `${match}\n        missingDimensionStrategy 'device', '${device}'`
@@ -490,6 +528,7 @@ const withViroManifest = (config: ExpoConfig, props?: ViroConfigurationOptions) 
       }
 
       const questBuild = activeXrModes.includes("QUEST");
+      const androidXrBuild = activeXrModes.includes("ANDROID_XR");
       const questFeatures = pluginOptions.android?.questFeatures;
       const questPassthroughCamera = questFeatures?.passthroughCamera !== false;
 
@@ -613,7 +652,9 @@ const withViroManifest = (config: ExpoConfig, props?: ViroConfigurationOptions) 
       const hasCameraPermission = contents.manifest["uses-permission"].some(
         (p: any) => p.$?.["android:name"] === "android.permission.CAMERA"
       );
-      if (!hasCameraPermission && (!questBuild || questPassthroughCamera)) {
+      // Android XR's basic scene needs no camera: passthrough is composited by
+      // the runtime, and raw camera access is a separate opt-in.
+      if (!hasCameraPermission && !androidXrBuild && (!questBuild || questPassthroughCamera)) {
         contents.manifest["uses-permission"].push({
           $: {
             "android:name": "android.permission.CAMERA",
@@ -621,7 +662,7 @@ const withViroManifest = (config: ExpoConfig, props?: ViroConfigurationOptions) 
         });
       }
       upsertByName(contents.manifest["uses-feature"], {
-        $: questBuild
+        $: questBuild || androidXrBuild
           ? {
               "android:name": "android.hardware.camera",
               "android:required": "false",
@@ -645,7 +686,7 @@ const withViroManifest = (config: ExpoConfig, props?: ViroConfigurationOptions) 
       upsertByName(contents.manifest["uses-feature"], {
         $: {
           "android:glEsVersion": "0x00030000",
-          "android:required": questBuild ? "true" : "false",
+          "android:required": questBuild || androidXrBuild ? "true" : "false",
           "tools:replace": "required",
         },
       });
@@ -663,6 +704,28 @@ const withViroManifest = (config: ExpoConfig, props?: ViroConfigurationOptions) 
           "tools:replace": "required",
         },
       });
+
+      // Viro owns these Android XR entries: they are removed first so a later
+      // prebuild for another mode over the same android/ drops them. The
+      // bridge's library manifest keeps its required="false" declarations.
+      contents.manifest["uses-feature"] = contents.manifest["uses-feature"].filter(
+        (feature: any) => feature.$?.["android:name"] !== "android.software.xr.api.openxr"
+      );
+      if (application["uses-native-library"]) {
+        application["uses-native-library"] = application["uses-native-library"].filter(
+          (entry: any) => entry.$?.["android:name"] !== "libopenxr.google.so"
+        );
+        if (application["uses-native-library"].length === 0) delete application["uses-native-library"];
+      }
+      if (androidXrBuild) {
+        contents.manifest["uses-feature"].push({
+          $: { "android:name": "android.software.xr.api.openxr", "android:required": "true" },
+        });
+        application["uses-native-library"] = [
+          ...(application["uses-native-library"] ?? []),
+          { $: { "android:name": "libopenxr.google.so", "android:required": "false" } },
+        ];
+      }
 
       // Quest-specific features and permissions — after uses-feature is initialized
       if (questBuild) {
@@ -783,17 +846,17 @@ const withViroManifest = (config: ExpoConfig, props?: ViroConfigurationOptions) 
     }
   );
 
-// ── Quest VRActivity generation ────────────────────────────────────────────────
+// ── OpenXR VRActivity generation ───────────────────────────────────────────────
 
 /**
- * When QUEST mode is active, generate VRActivity.kt in the app's android source
- * and register it in AndroidManifest with com.oculus.intent.category.VR.
+ * Generate the shared immersive React host for Quest and Android XR. The
+ * manifest selects the runtime's launch contract; the React root stays stable.
  *
  * VRActivity is a ReactActivity that mounts "VRQuestScene" — a root component
  * the app must register via AppRegistry. Running in a separate Activity with the
  * VR intent category causes Horizon OS to grant exclusive OpenXR display access.
  */
-const withViroQuestActivity: ConfigPlugin<ViroConfigurationOptions> = (config, props) => {
+const withViroImmersiveActivity: ConfigPlugin<ViroConfigurationOptions> = (config, props) => {
   // The modes come from the options, not from state set while mods apply: that
   // would still hold the defaults here and the QUEST mods would be skipped.
   const options = resolveViroOptions(config, props);
@@ -802,7 +865,8 @@ const withViroQuestActivity: ConfigPlugin<ViroConfigurationOptions> = (config, p
   // it selects Viro's Android OpenXR + Horizon launch path. Meta VR Glasses run
   // the same OS/SDK family; do not add a fake device id to supportedDevices.
   assertMetaVrGlassesXrMode(xrModes, options.android);
-  if (!xrModes.includes("QUEST")) return config;
+  const androidXrBuild = xrModes.includes("ANDROID_XR");
+  if (!xrModes.includes("QUEST") && !androidXrBuild) return config;
 
   // 1. Generate VRActivity.kt
   config = withDangerousMod(config, [
@@ -840,8 +904,8 @@ import com.facebook.react.runtime.ReactHostImpl
 
 /**
  * VRActivity — generated by @reactvision/react-viro Expo plugin.
- * Carries com.oculus.intent.category.VR so Horizon OS grants exclusive
- * OpenXR display access. Mounts the "VRQuestScene" React root component.
+ * Its manifest selects the platform's immersive OpenXR launch mode.
+ * Mounts the "VRQuestScene" React root component on Quest and Android XR.
  * Launch via NativeModules.VRLauncher.launchVRScene().
  *
  * Lifecycle (requires React Native >= 0.83 / Expo >= 55):
@@ -1017,41 +1081,52 @@ class VRActivity : ReactActivity() {
   // store warns on 32-bit libraries. The store's upload check rejects a
   // minSdkVersion outside 29-34, and React Native's default is 24; only ever
   // raise it.
-  const questTargetSdk = options.android?.questTargetSdkVersion ?? 34;
-  const questMinSdk = options.android?.questMinSdkVersion ?? 32;
-  const questArm64Only = options.android?.questArm64Only ?? true;
-  config = withGradleProperties(config, (config) => {
-    const readSdk = (key: string) => {
-      const item = config.modResults.find(
-        (item) => item.type === "property" && item.key === key
-      );
-      return item?.type === "property" ? parseInt(item.value, 10) : NaN;
-    };
-    const currentSdk = readSdk("android.targetSdkVersion");
-    if (Number.isNaN(currentSdk) || currentSdk > questTargetSdk) {
+  if (androidXrBuild) {
+    // The bundled renderer's OpenXR library is available for arm64. The
+    // Android XR emulator cannot execute this OpenXR path.
+    config = withGradleProperties(config, (config) => {
       AndroidConfig.BuildProperties.updateAndroidBuildProperty(
-        config.modResults,
-        "android.targetSdkVersion",
-        String(questTargetSdk)
+        config.modResults, "reactNativeArchitectures", "arm64-v8a"
       );
-    }
-    const currentMinSdk = readSdk("android.minSdkVersion");
-    if (Number.isNaN(currentMinSdk) || currentMinSdk < questMinSdk) {
-      AndroidConfig.BuildProperties.updateAndroidBuildProperty(
-        config.modResults,
-        "android.minSdkVersion",
-        String(questMinSdk)
-      );
-    }
-    if (questArm64Only) {
-      AndroidConfig.BuildProperties.updateAndroidBuildProperty(
-        config.modResults,
-        "reactNativeArchitectures",
-        "arm64-v8a"
-      );
-    }
-    return config;
-  });
+      return config;
+    });
+  } else {
+    const questTargetSdk = options.android?.questTargetSdkVersion ?? 34;
+    const questMinSdk = options.android?.questMinSdkVersion ?? 32;
+    const questArm64Only = options.android?.questArm64Only ?? true;
+    config = withGradleProperties(config, (config) => {
+      const readSdk = (key: string) => {
+        const item = config.modResults.find(
+          (item) => item.type === "property" && item.key === key
+        );
+        return item?.type === "property" ? parseInt(item.value, 10) : NaN;
+      };
+      const currentSdk = readSdk("android.targetSdkVersion");
+      if (Number.isNaN(currentSdk) || currentSdk > questTargetSdk) {
+        AndroidConfig.BuildProperties.updateAndroidBuildProperty(
+          config.modResults,
+          "android.targetSdkVersion",
+          String(questTargetSdk)
+        );
+      }
+      const currentMinSdk = readSdk("android.minSdkVersion");
+      if (Number.isNaN(currentMinSdk) || currentMinSdk < questMinSdk) {
+        AndroidConfig.BuildProperties.updateAndroidBuildProperty(
+          config.modResults,
+          "android.minSdkVersion",
+          String(questMinSdk)
+        );
+      }
+      if (questArm64Only) {
+        AndroidConfig.BuildProperties.updateAndroidBuildProperty(
+          config.modResults,
+          "reactNativeArchitectures",
+          "arm64-v8a"
+        );
+      }
+      return config;
+    });
+  }
 
   // 3. Add VRActivity to AndroidManifest
   config = withAndroidManifest(config, async (config) => {
@@ -1083,11 +1158,17 @@ class VRActivity : ReactActivity() {
           {
             action: [{ $: { "android:name": VR_ACTIVITY_ACTION } }],
             category: [
-              { $: { "android:name": "com.oculus.intent.category.VR" } },
+              {
+                $: {
+                  "android:name": androidXrBuild
+                    ? "org.khronos.openxr.intent.category.IMMERSIVE_HMD"
+                    : "com.oculus.intent.category.VR",
+                },
+              },
             ],
           },
         ],
-        "meta-data": [
+        "meta-data": androidXrBuild ? [] : [
           {
             $: {
               "android:name": "com.oculus.vr.focusaware",
@@ -1102,6 +1183,53 @@ class VRActivity : ReactActivity() {
       (a: any) => a.$?.["android:name"] === VR_ACTIVITY_NAME
     );
     if (vrActivity) removeMainActionFromActivity(vrActivity as any);
+
+    // The entry above is only written once, so an android/ prebuilt for the
+    // other runtime keeps its launch declarations. Rewrite them for this mode.
+    const immersiveActivity = vrActivity as any;
+    const propertyName = "android.window.PROPERTY_XR_ACTIVITY_START_MODE";
+    if (immersiveActivity) {
+      const launchCategories = [
+        "com.oculus.intent.category.VR",
+        "org.khronos.openxr.intent.category.IMMERSIVE_HMD",
+      ];
+      for (const filter of immersiveActivity["intent-filter"] ?? []) {
+        if (!filter.action?.some((a: any) => a.$?.["android:name"] === VR_ACTIVITY_ACTION)) continue;
+        filter.category = [
+          ...(filter.category ?? []).filter(
+            (c: any) => !launchCategories.includes(c.$?.["android:name"])
+          ),
+          { $: { "android:name": launchCategories[androidXrBuild ? 1 : 0] } },
+        ];
+      }
+      immersiveActivity["meta-data"] = (immersiveActivity["meta-data"] ?? []).filter(
+        (entry: any) => entry.$?.["android:name"] !== "com.oculus.vr.focusaware"
+      );
+      if (!androidXrBuild) {
+        immersiveActivity["meta-data"].push({
+          $: { "android:name": "com.oculus.vr.focusaware", "android:value": "true" },
+        });
+      }
+      immersiveActivity.property = (immersiveActivity.property ?? []).filter(
+        (entry: any) => entry.$?.["android:name"] !== propertyName
+      );
+      if (immersiveActivity.property.length === 0) delete immersiveActivity.property;
+    }
+
+    if (androidXrBuild && immersiveActivity) {
+      immersiveActivity.property = [
+        ...(immersiveActivity.property ?? []),
+        {
+          $: {
+            "android:name": propertyName,
+            "android:value": "XR_ACTIVITY_START_MODE_FULL_SPACE_UNMANAGED",
+          },
+        },
+      ];
+      // An explicit secondary activity hosts Full Space. MainActivity keeps
+      // the only launcher entry and remains an ordinary Android panel.
+      return config;
+    }
 
     // Quest store validator requires all activities to be landscape.
     // Only apply when targeting Quest (questAppId present); AR/phone apps use portrait.
@@ -1213,6 +1341,8 @@ class VRActivity : ReactActivity() {
 
     return config;
   });
+
+  if (androidXrBuild) return config;
 
   // 4. The store requires a network security config (VRC.Quest.Packaging.4).
   // On API 24+ one overrides android:usesCleartextTraffic, so each source set
@@ -1409,7 +1539,7 @@ export const withViroAndroid: ConfigPlugin<ViroConfigurationOptions> = (
   config = withViroOpenXRRenderQuality(config, props) as typeof config;
   config = withViroSettingsGradle(config, props) as typeof config;
   config = withViroAppBuildGradle(config, props) as typeof config;
-  config = withViroQuestActivity(config, props) as typeof config;
+  config = withViroImmersiveActivity(config, props) as typeof config;
   config = withViroQuestFlavorManifest(config, props) as typeof config;
   config = withViroMetaSpatialLayoutFlavors(config, props) as typeof config;
   return config;
