@@ -149,7 +149,9 @@ class IntegrityTests(unittest.TestCase):
         def run(args, cwd, capture=False):
             if args[0] == "git":
                 return BRIDGE_SHA if cwd == root else CORE_SHA
-            return real_run(args, cwd, capture)
+            # Exercise npm 12 keyed output even on CI runners with npm 11.
+            entries = pico.packed_entries(real_run(args, cwd, capture))
+            return json.dumps({"@reactvision/react-viro": entries[0]})
 
         with mock.patch.object(pico, "run", side_effect=run):
             pico.pack_native(root, self.archive, CORE_SHA, output)

@@ -179,9 +179,9 @@ def pack_native(root, android_package, core, output):
     (root / APPLE).write_bytes(json_bytes(apple))
     output.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(dir=output) as staging:
-        result = json.loads(run(["npm", "pack", "--ignore-scripts", "--json",
+        result = packed_entries(run(["npm", "pack", "--ignore-scripts", "--json",
                                  "--pack-destination", staging], root, True))
-        require(len(result) == 1, "Expected one native tarball")
+        require(isinstance(result, list) and len(result) == 1, "Expected one native tarball")
         name = result[0]["filename"]
         require(Path(name).name == name and name.endswith(".tgz"), "Invalid package name")
         packed = Path(staging) / name
