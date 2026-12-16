@@ -80,9 +80,9 @@ jobs:
 
   bridge-jvm:
     # JVM unit tests of the Android bridge (payload builders such as
-    # HandUpdatePayload). No device, emulator or native library involved.
+    # HandUpdatePayload). Compile against the fork renderer used by the paired release.
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@v4
@@ -99,6 +99,22 @@ jobs:
 
       - name: Install public dependencies
         run: npm ci
+
+      - uses: actions/checkout@v4
+        with:
+          repository: mikevocalz/virocore
+          ref: 388a8220338e47f4bda9a1fa2ae7d576c49935a3
+          path: .renderer-source
+          persist-credentials: false
+
+      - name: Compile the matching 3.5 renderer for bridge tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends uuid-dev ninja-build
+          bash .renderer-source/scripts/build-pico-aar.sh --out "$RUNNER_TEMP/renderer"
+          cp "$RUNNER_TEMP/renderer/viro_renderer-release.aar" android/viro_renderer/
+          unzip -p android/viro_renderer/viro_renderer-release.aar classes.jar > android/viro_renderer/main-classes/viro-renderer-main-classes.jar
+          test -s android/viro_renderer/main-classes/viro-renderer-main-classes.jar
 
       - name: Generate the autolinking config
         run: |

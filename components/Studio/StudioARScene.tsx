@@ -100,6 +100,7 @@ import { StudioQuestAlertOverlay } from "./StudioQuestAlertOverlay";
 import { StudioQuestLoadScene } from "./StudioQuestLoadScene";
 import { StudioQuestSceneHudOverlay } from "./StudioQuestSceneHudOverlay";
 import { StudioQuestText } from "./StudioQuestText";
+import { StudioQuestWatermark } from "./StudioQuestWatermark";
 import { registerStudioMaterialsForAssets } from "./domain/studioMaterials";
 import {
   STUDIO_AMBIENT_INTENSITY,
@@ -1527,14 +1528,6 @@ const StudioARSceneInner: React.FC<StudioARSceneInnerProps> = (props) => {
   const prevTargetNamesRef = useRef<string[]>([]);
 
   useEffect(() => {
-    if (isQuest) {
-      if (imageTriggeredAssets.length > 0) {
-        console.warn(
-          "[Studio] Image-triggered assets are not supported on Quest — skipping."
-        );
-      }
-      return;
-    }
     if (imageTriggeredAssets.length === 0) {
       cleanupTriggerImageTargets(prevTargetNamesRef.current);
       prevTargetNamesRef.current = [];
@@ -1745,7 +1738,6 @@ const StudioARSceneInner: React.FC<StudioARSceneInnerProps> = (props) => {
   // attaches a detected anchor to a single marker node, so a second marker on
   // the same target stays detached and its assets never appear.
   const renderedImageTriggeredAssets = useMemo(() => {
-    if (isQuest) return [];
     const nodesByTarget = new Map<string, React.ReactElement[]>();
     for (const asset of imageTriggeredAssets) {
       const targetName = targetNameByAssetId.get(asset.id);
@@ -2021,13 +2013,14 @@ const StudioARSceneInner: React.FC<StudioARSceneInnerProps> = (props) => {
     [trackDragSurface, questFacingYaw]
   );
 
-  // Image-triggered assets are never shown on Quest. The notice saying so
-  // stays up only when nothing else in the scene can be shown.
+  // Image-triggered assets appear once the headset's passthrough camera finds
+  // their image. The hint saying so stays up only when nothing else in the
+  // scene can be shown.
   const [imageTriggerNoticeDone, setImageTriggerNoticeDone] = useState(false);
   const imageTriggerNotice =
     imageTriggeredAssets.length > 0 &&
     (!imageTriggerNoticeDone || imageTriggeredAssets.length === assets.length)
-      ? "Content that appears on an image is not shown on Meta Quest"
+      ? "Look at the image to show its content"
       : null;
 
   // The scene origin is fixed in the room and can be out of view, and the
@@ -2339,6 +2332,12 @@ const StudioARSceneInner: React.FC<StudioARSceneInnerProps> = (props) => {
         </ViroNode>
       )}
       {isQuest && <StudioQuestAlertOverlay cameraPose={questHeadLockedPose} />}
+      {isQuest && (
+        <StudioQuestWatermark
+          cameraPose={questHeadLockedPose}
+          freeTier={!!sceneData.is_free_tier}
+        />
+      )}
       {isQuest && (
         <StudioQuestSceneHudOverlay
           cameraPose={questHeadLockedPose}

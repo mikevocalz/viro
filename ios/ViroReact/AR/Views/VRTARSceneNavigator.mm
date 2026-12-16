@@ -26,6 +26,8 @@
 //
 
 #import <ViroKit/ViroKit.h>
+#import <ARKit/ARKit.h>
+#import <AVFoundation/AVFoundation.h>
 #import <ViroKit/VROARSessioniOS.h>
 #import "VRTARSceneNavigator.h"
 #import "RVStudioWatermarkState.h"
@@ -93,11 +95,6 @@ static NSString * const kRVWatermarkURL =
 - (instancetype)initWithBridge:(RCTBridge *)bridge {
     self = [super initWithBridge:bridge];
     if (self) {
-        // Load materials; must be done each time we have a new context (e.g. after
-        // the EGL context is created by the VROViewAR
-        VRTMaterialManager *materialManager = [bridge materialManager];
-        [materialManager reloadMaterials];
-        
         [self setFrame:CGRectMake(0, 0,
                                   [[UIScreen mainScreen] bounds].size.width,
                                   [[UIScreen mainScreen] bounds].size.height)];
@@ -139,6 +136,41 @@ static NSString * const kRVWatermarkURL =
         VROViewAR *viewAR = (VROViewAR *) _vroView;
         std::shared_ptr<VROARSession> arSession = [viewAR getARSession];
         arSession->setVideoQuality(_vroVideoQuality);
+    }
+}
+
+/*
+ ARKit fails quietly when the camera is denied or the device cannot track: the view stays
+ black and JS hears nothing. Report both as onARSessionError, with the error names Android
+ uses, and ask for the camera first when nobody has yet.
+ */
+- (void)checkARSessionCanStart {
+    if (![ARWorldTrackingConfiguration isSupported]) {
+        [self emitARSessionError:@"AR_NOT_SUPPORTED"
+                         message:@"This device does not support ARKit world tracking."];
+        return;
+    }
+    AVAuthorizationStatus status = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
+    if (status == AVAuthorizationStatusDenied || status == AVAuthorizationStatusRestricted) {
+        [self emitARSessionError:@"CAMERA_PERMISSIONS_NOT_GRANTED"
+                         message:@"Camera access is denied or restricted for this app."];
+    } else if (status == AVAuthorizationStatusNotDetermined) {
+        __weak VRTARSceneNavigator *weakSelf = self;
+        [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo completionHandler:^(BOOL granted) {
+            if (granted) {
+                return;
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [weakSelf emitARSessionError:@"CAMERA_PERMISSIONS_NOT_GRANTED"
+                                     message:@"Camera access was not granted."];
+            });
+        }];
+    }
+}
+
+- (void)emitARSessionError:(NSString *)error message:(NSString *)message {
+    if (self.onARSessionError) {
+        self.onARSessionError(@{ @"error" : error, @"message" : message ?: @"" });
     }
 }
 
@@ -197,7 +229,9 @@ static NSString * const kRVWatermarkURL =
         // Added after _vroView so it layers above the AR surface.
         [self setupWatermarkOverlay];
 
-        [_bridge.perfMonitor setView:_vroView];
+        [self checkARSessionCanStart];
+
+        [(VRTPerfMonitor *)[_bridge moduleForClass:[VRTPerfMonitor class]] setView:_vroView];
 
         // set the scene if it was set before this view was created (not likely)
         if (_currentScene) {
@@ -629,13 +663,9 @@ static NSString * const kRVWatermarkURL =
 
     // Clear bridge reference (was strong, creating cycle)
     if (_bridge) {
-        VRTMaterialManager *materialManager = [_bridge materialManager];
+        VRTMaterialManager *materialManager = [_bridge moduleForClass:[VRTMaterialManager class]];
         [materialManager clearAllMaterials];
-        // RCTPerfMonitor (dev) holds a STRONG ref to the AR view (set in initWithBridge via
-        // [_bridge.perfMonitor setView:_vroView]). If left set, it keeps VROViewAR alive
-        // after unmount, so the view's dealloc/deleteGL never runs and the renderer's
-        // Metal/GPU resources stay resident. Release it before dropping _bridge.
-        [_bridge.perfMonitor setView:nil];
+        [(VRTPerfMonitor *)[_bridge moduleForClass:[VRTPerfMonitor class]] forgetView:_vroView];
         _bridge = nil;
     }
 
@@ -1010,7 +1040,7 @@ static NSString *rvMatrixToCsv(const VROMatrix4f &m) {
 }
 
 - (void)startRecording:(NSString *)outputDir
-                 depth:(BOOL)depth
+               options:(NSDictionary *)options
       completionHandler:(RecordingStartCompletionHandler)completionHandler {
     if (!_vroView) {
         if (completionHandler) {
@@ -1037,7 +1067,16 @@ static NSString *rvMatrixToCsv(const VROMatrix4f &m) {
 
     VROARRecordingConfig config;
     config.outputDir = RVStdString(outputDir);
-    config.depth = depth;
+    config.depth = [options[@"depth"] boolValue];
+    if ([options[@"maxExposure"] isKindOfClass:[NSNumber class]]) {
+        config.maxExposureSeconds = [options[@"maxExposure"] doubleValue];
+    }
+    config.torch = [options[@"torch"] boolValue];
+    config.hevc = [options[@"codec"] isKindOfClass:[NSString class]] && [options[@"codec"] isEqualToString:@"hevc"];
+    if ([options[@"bitrate"] isKindOfClass:[NSNumber class]]) {
+        config.bitrate = [options[@"bitrate"] intValue];
+    }
+    config.stills = [options[@"stills"] boolValue];
 
     arSession->startRecording(config,
         [completionHandler] {
@@ -1064,6 +1103,7 @@ static NSDictionary *rvRecordingResultDictionary(const VROARRecordingResult &res
     dictionary[@"frames"] = @(result.frames);
     dictionary[@"depthFrames"] = @(result.depthFrames);
     dictionary[@"gpsFixes"] = @(result.gpsFixes);
+    dictionary[@"stills"] = @(result.stills);
     if (result.bytes >= 0) {
         dictionary[@"bytes"] = @(result.bytes);
     }
@@ -1088,6 +1128,30 @@ static NSDictionary *rvRecordingResultDictionary(const VROARRecordingResult &res
             }
         });
     });
+}
+
+- (NSDictionary *)captureConditions {
+    std::shared_ptr<VROARSession> arSession = _vroView ? [(VROViewAR *)_vroView getARSession] : nullptr;
+    if (!arSession) {
+        return @{ @"valid": @NO };
+    }
+    VROARCaptureConditions c = arSession->getCaptureConditions();
+    if (!c.valid) {
+        return @{ @"valid": @NO };
+    }
+    NSMutableDictionary *d = [NSMutableDictionary new];
+    d[@"valid"] = @YES;
+    if (c.exposureSeconds >= 0) d[@"exposureSec"] = @(c.exposureSeconds);
+    if (c.iso >= 0) d[@"iso"] = @(c.iso);
+    if (c.lightIntensity >= 0) {
+        d[@"lightIntensity"] = @(c.lightIntensity);
+        d[@"lightUnit"] = c.lightInLumens ? @"lumen" : @"pixel";
+    }
+    d[@"trackingNormal"] = @(c.trackingNormal);
+    d[@"angularSpeedDegPerSec"] = @(c.angularSpeedDegPerSec);
+    if (c.predictedBlurPx >= 0) d[@"predictedBlurPx"] = @(c.predictedBlurPx);
+    d[@"dark"] = @(c.dark);
+    return d;
 }
 
 - (BOOL)isRecordingSupported:(BOOL)depth {
@@ -2359,6 +2423,51 @@ static NSArray *rvParseAnchorArrayJson(NSString *json) {
     }
 
     return fractions;
+}
+
+/*
+ The current frame's whole depth map, with float buffers as base64 Float32 (little-endian),
+ or nil when the frame has no depth.
+ */
+- (NSDictionary *)getDepthMap {
+    if (!_vroView) {
+        return nil;
+    }
+    VROViewAR *viewAR = (VROViewAR *) _vroView;
+    std::shared_ptr<VROARSession> arSession = [viewAR getARSession];
+    if (!arSession) {
+        return nil;
+    }
+    std::unique_ptr<VROARFrame> &frame = arSession->getLastFrame();
+    VROARDepthMap map;
+    if (!frame || !frame->getDepthMap(&map) || map.depth.empty()) {
+        return nil;
+    }
+
+    NSMutableDictionary *result = [NSMutableDictionary new];
+    result[@"source"] = [NSString stringWithUTF8String:map.source.c_str()];
+    result[@"width"] = @(map.width);
+    result[@"height"] = @(map.height);
+    result[@"depth"] = [[NSData dataWithBytes:map.depth.data() length:map.depth.size() * sizeof(float)]
+                        base64EncodedStringWithOptions:0];
+    bool hasConfidence = !map.confidence.empty();
+    result[@"confidenceWidth"] = @(hasConfidence ? map.confidenceWidth : 0);
+    result[@"confidenceHeight"] = @(hasConfidence ? map.confidenceHeight : 0);
+    if (hasConfidence) {
+        result[@"confidence"] = [[NSData dataWithBytes:map.confidence.data()
+                                                length:map.confidence.size() * sizeof(float)]
+                                 base64EncodedStringWithOptions:0];
+    }
+    result[@"fx"] = @(map.fx);
+    result[@"fy"] = @(map.fy);
+    result[@"cx"] = @(map.cx);
+    result[@"cy"] = @(map.cy);
+    NSMutableArray *pose = [NSMutableArray arrayWithCapacity:16];
+    for (int i = 0; i < 16; i++) {
+        [pose addObject:@(map.cameraToWorld[i])];
+    }
+    result[@"cameraToWorld"] = pose;
+    return result;
 }
 
 - (float)getSemanticLabelFraction:(NSString *)label {

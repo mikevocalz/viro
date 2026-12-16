@@ -14,7 +14,8 @@
  * onARPointCloudUpdate and displayPointCloud read the tracker's feature points
  * (viroPointCloud), and hit tests return them as "FeaturePoint" results.
  *
- * MVP scope: plane anchors only (slam has no image/object anchors).
+ * MVP scope: plane anchors only (slam has no image/object anchors). Under the
+ * virtual camera, ViroARImageMarker stands a print in for its target instead.
  */
 import * as React from "react";
 import {
@@ -46,6 +47,7 @@ import { useViroSceneEvents } from "../Web/useViroNode";
 import { useViroLightEstimate, type ViroWebAmbientLight } from "../Web/viroLightEstimate";
 import { cameraView, rayAt } from "../Web/viroDrag";
 import { activeSceneCamera } from "../Web/viroSceneCameras";
+import { noteSceneAnchorReport } from "../Web/viroAnchorReports";
 import { featurePointHitResult, hitTestPlanes, planeHitResult, type ViroPlaneHit } from "../Web/viroHitTest";
 import {
   useViroPointCloud,
@@ -214,6 +216,7 @@ export const ViroARScene = forwardRef<ViroARSceneHandle, Props>(function ViroARS
       if (!next.has(id)) p.onAnchorRemoved?.(anchorToViro(a));
     }
     knownRef.current = next;
+    if (anchors.length > 0 || known.size > 0) noteSceneAnchorReport();
   }, [anchors]);
 
   // Claim registry so auto-matching planes don't share an anchor.

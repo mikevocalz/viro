@@ -16,6 +16,7 @@ import {
   requireNativeComponent,
   ViewProps,
 } from "react-native";
+import { dispatchMediaCommand, MEDIA_COMMAND } from "./Utilities/ViroMediaCommands";
 import {
   ViroErrorEvent,
   ViroVideoBufferEndEvent,
@@ -75,11 +76,7 @@ export class ViroMaterialVideo extends React.Component<Props> {
     const nodeHandle = findNodeHandle(this);
     if (nodeHandle) {
       if (Platform.OS === "android") {
-        // Bridgeless-safe: NativeModules.UIManager is null on New Architecture.
-        const cmd = (UIManager.getViewManagerConfig?.("VRTMaterialVideo") as { Commands?: Record<string, number> } | undefined)?.Commands?.pause;
-        if (cmd !== undefined) {
-          UIManager.dispatchViewManagerCommand(nodeHandle, cmd, [0]);
-        }
+        dispatchMediaCommand(nodeHandle, MEDIA_COMMAND.pause, [0]);
       } else if (Platform.OS === "ios") {
         // Also pause on iOS to ensure video resources are released
         NativeModules.VRTMaterialVideoManager?.pause?.(nodeHandle);
@@ -146,13 +143,9 @@ export class ViroMaterialVideo extends React.Component<Props> {
           timeInSeconds
         );
         break;
-      case "android": {
-        const cmd = (UIManager.getViewManagerConfig?.("VRTMaterialVideo") as { Commands?: Record<string, number> } | undefined)?.Commands?.seekToTime;
-        if (cmd !== undefined) {
-          UIManager.dispatchViewManagerCommand(findNodeHandle(this)!, cmd, [timeInSeconds]);
-        }
+      case "android":
+        dispatchMediaCommand(findNodeHandle(this), MEDIA_COMMAND.seekToTime, [timeInSeconds]);
         break;
-      }
     }
   };
 }
