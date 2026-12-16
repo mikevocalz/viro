@@ -4,6 +4,8 @@
 
 Integrates ReactVision 3.4 and 3.5, including ViroUI, ReportOnly drags, ViroSynth and the 1.5 web renderer. Use a matching fork renderer and bridge build for native applications.
 
+The Moyo fork adds optional `background`, `onMoveStart`, `onMove`, `onMoveEnd` and `controlledPosition` props to `ViroUICard`. External panels can supply their own texture or mesh and snap on release. The built-in bar and four corners still handle movement and resizing.
+
 ## v3.3.0-moyo.3 — Quest hand joints reach JS
 
 ### Fixed

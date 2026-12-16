@@ -12,6 +12,14 @@ export type ViroUICardProps = {
   height?: number; width?: number; pad?: number; gap?: number; anchor?: "center" | "top" | "bottom"; position?: Vec; scale?: number; readFrom?: number;
   billboard?: boolean | "y"; lit?: boolean; movable?: boolean; resizable?: boolean; minWidth?: number;
   onResize?: (width: number, height: number) => void; children?: React.ReactNode;
+  /** Use false for a custom curved mesh, glass or video that supplies the face. */
+  background?: boolean;
+  /** Optional observers for the built-in bar. They never own a second drag. */
+  onMoveStart?: () => void;
+  onMove?: (world: Vec) => void;
+  onMoveEnd?: (world: Vec) => void;
+  /** The parent commits a placement on release, e.g. snapping to a workspace slot. */
+  controlledPosition?: boolean;
 };
 
 const LIT_DEPTH = 0.03;
@@ -82,11 +90,25 @@ function Corner({ sx, sy, w, h, onPress, onDrag }: {
  */
 export function ViroUICard({
   height, width = CARD_W, pad = PAD, gap = GAP, anchor = "center", position, scale, readFrom, billboard, lit = false, movable = false,
-  resizable = false, minWidth, onResize, children,
+  resizable = false, minWidth, onResize, children, background = true,
+  onMoveStart, onMove, onMoveEnd, controlledPosition = false,
 }: ViroUICardProps) {
   const { materials } = useTheme();
   const [moved, setMoved] = useState(false);
   const [grabLit, setGrabLit] = useState(false);
+  const carrier = useRef<ViroNode>(null);
+  const lastWorld = useRef<Vec | null>(null);
+  const observe = !!(onMoveStart || onMove || onMoveEnd);
+  const release = (state: number) => {
+    if (state === 1) lastWorld.current = null;
+    const world = lastWorld.current;
+    if (state !== 2 || !world) return;
+    lastWorld.current = null;
+    // The parent supplies the released pose. Clear only the bar's native
+    // translation, preserving the contents, resize origin and live textures.
+    if (controlledPosition) carrier.current?.setNativeProps?.({ position: [0, 0, 0] });
+    onMoveEnd?.(world);
+  };
   const [box, setBox] = useState<Box | null>(null);
   // A parent that feeds onResize's size back as `width` or `height` keeps the box: only another value drops it.
   const sent = useRef<[number, number] | null>(null);
@@ -105,8 +127,8 @@ export function ViroUICard({
   const area = { left: -w / 2 + pad, right: w / 2 - pad, bottom: -h / 2 + pad, top: h / 2 - pad, owner: "ViroUICard", pad, cardTop: h / 2, cardBottom: -h / 2 };
   const shift = anchor === "top" ? -h / 2 : anchor === "bottom" ? h / 2 : 0;
   const [cx, cy] = box ? [box.cx, box.cy] : [0, shift];
-  const body = lit ? slab(w, h, 0.06, LIT_DEPTH) : null;
-  const shadow = lit ? softShadow(w, h, 0.06, 0.07) : null;
+  const body = background && lit ? slab(w, h, 0.06, LIT_DEPTH) : null;
+  const shadow = background && lit ? softShadow(w, h, 0.06, 0.07) : null;
   const turn = billboard ?? (moved ? "y" : undefined);
   const behaviors = turn === "y" ? ["billboardY" as const] : turn ? ["billboard" as const] : undefined;
 
@@ -161,7 +183,7 @@ export function ViroUICard({
         <ViroGeometry vertices={body.vertices} normals={body.normals} texcoords={body.texcoords} triangleIndices={body.triangleIndices}
           materials={[materials.cardLit]} renderingOrder={ORDER.card} ignoreEventHandling />
       )}
-      <ViroPolygon highAccuracyEvents vertices={roundedRect(w, h, 0.06)} holes={[]} materials={[lit ? materials.cardLit : materials.card]} renderingOrder={ORDER.card} shadowCastingBitMask={0} />
+      {background && <ViroPolygon highAccuracyEvents vertices={roundedRect(w, h, 0.06)} holes={[]} materials={[lit ? materials.cardLit : materials.card]} renderingOrder={ORDER.card} shadowCastingBitMask={0} />}
       <AreaContext.Provider value={area}>{stacked ? stacked.place(area.top) : children}</AreaContext.Provider>
       {corners}
     </ViroNode>
@@ -176,12 +198,18 @@ export function ViroUICard({
   // world rotation, and one under a turning node would keep a turn it made while held.
   return (
     <ViroNode position={position} scale={scaled}>
-      <ViroNode onDrag={() => { if (!moved) setMoved(true); }} dragType="FixedDistance">
+      <ViroNode ref={carrier} onDrag={(world) => {
+        if (!moved) setMoved(true);
+        if (!observe) return;
+        if (!lastWorld.current) onMoveStart?.();
+        lastWorld.current = world;
+        onMove?.(world);
+      }} dragType="FixedDistance">
         <ViroNode onDrag={noop} dragType="FixedToPlane">
           <ViroNode transformBehaviors={behaviors}>{frameRefs}{face}</ViroNode>
         </ViroNode>
         <ViroNode transformBehaviors={behaviors}>
-          <ViroNode position={[cx, cy - h / 2 - GRAB_GAP, 0]} onHover={setGrabLit}>
+          <ViroNode position={[cx, cy - h / 2 - GRAB_GAP, 0]} onHover={setGrabLit} onClickState={observe ? release : undefined}>
             <ViroPolygon highAccuracyEvents vertices={roundedRect(GRAB_W, GRAB_H, GRAB_H / 2)} holes={[]} materials={[grabLit ? materials.ink : materials.inkDim]}
               renderingOrder={ORDER.highlight} shadowCastingBitMask={0} />
             <ViroQuad position={[0, 0, 0.004]} width={GRAB_W + 0.2} height={GRAB_GAP * 2} materials={["viroUIHit"]} renderingOrder={ORDER.highlight} shadowCastingBitMask={0} />
