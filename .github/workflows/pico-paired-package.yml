@@ -40,7 +40,7 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       # PRs build this reviewed source snapshot; dispatches require an explicit SHA.
-      VIROCORE_COMMIT: ${{ inputs.virocore_commit || '388a8220338e47f4bda9a1fa2ae7d576c49935a3' }}
+      VIROCORE_COMMIT: ${{ inputs.virocore_commit || '287ead17f762b9d9ea587f9ac0ae4e53b91e6d40' }}
     defaults:
       run:
         shell: bash
