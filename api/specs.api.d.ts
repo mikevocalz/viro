@@ -2993,10 +2993,9 @@ export interface SpatialScrollViewProps extends PremiumBaseProps {
  * compiles to a scroll group: the host scrolls it with UI Kit ScrollWindow,
  * settles on `itemHeight` rows, starts `initialIndex` rows down, and keeps
  * the position for this `viroTag` across updates and, per route, across
- * navigation, so give it a stable `viroTag`. On ViroCore it renders its
- * children without scrolling.
+ * navigation, so give it a stable `viroTag`. On ViroCore the same rows scroll in ViroUIScrollView.
  */
-export declare function SpatialScrollView({ children, width: _width, height: _height, itemHeight: _itemHeight, initialIndex: _initialIndex, label, viroTag, ...transform }: SpatialScrollViewProps): React.ReactElement;
+export declare function SpatialScrollView({ children, width, height, itemHeight, initialIndex, label, viroTag, ...transform }: SpatialScrollViewProps): React.ReactElement;
 
 // ---- components/Specs/premium/index.d.ts
 export { ModelViewer } from "./ModelViewer";

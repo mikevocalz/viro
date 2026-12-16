@@ -26,6 +26,7 @@ jest.mock("react-native", () => ({
     },
   },
   BackHandler: { addEventListener: () => ({ remove: () => {} }) },
+  DeviceEventEmitter: { addListener: () => ({ remove: () => {} }) },
   PermissionsAndroid: { requestMultiple: () => Promise.resolve({}) },
   Platform: { OS: "android", select: (o: any) => o.android ?? o.default, constants: {} },
   StyleSheet: { create: (s: any) => s, absoluteFill: {} },
@@ -50,6 +51,7 @@ jest.mock("react", () => ({
 jest.mock("../components/Utilities/ViroPlatform", () => ({
   isQuest: true,
   isMetaHorizonXR: true,
+  isXRHeadset: true,
   isPico: false,
   isVisionOS: false,
   isWeb: false,

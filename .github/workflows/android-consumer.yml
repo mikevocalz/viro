@@ -1,0 +1,64 @@
+name: Android consumer release build
+
+# Installs the packed npm tarball into a fresh Expo SDK 58 app, runs Expo
+# prebuild with the Viro plugin and builds a minified (R8) release APK from the
+# committed renderer and bridge AARs. scripts/check-android-consumer.cjs then
+# checks native library duplicates, 16 KB ELF alignment and the classes JNI and
+# reflection need after shrinking.
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android-consumer.yml'
+      - 'scripts/check-android-consumer.cjs'
+      - 'android/**'
+      - 'plugins/**'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-consumer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # A phone build with ARCore, and a headset build without it.
+        xr-mode: ['AR,GVR', 'PICO']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          log-accepted-android-sdk-licenses: false
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build package
+        run: npm run build
+      - name: Build and check the minified consumer APK
+        run: node scripts/check-android-consumer.cjs --xr-mode "${{ matrix.xr-mode }}" --out "$RUNNER_TEMP/consumer"
+      - name: Upload validation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: viro-android-consumer-${{ github.sha }}-${{ strategy.job-index }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: ${{ runner.temp }}/consumer/validation.json

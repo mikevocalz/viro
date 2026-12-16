@@ -185,6 +185,16 @@ function setAnimated(
   }
 }
 
+/** Restore the authored pose and discard any paused or completed relative pass. */
+export function resetViroAnimationPose(scene: ViroSceneApi, node: ViroHandle, base: ViroBaseTransform): void {
+  forgetViroAnimationState(node);
+  scene.setNodePosition(node, ...base.position);
+  const [x, y, z] = base.rotation;
+  scene.setNodeRotation(node, x * DEG2RAD, y * DEG2RAD, z * DEG2RAD);
+  scene.setNodeScale(node, ...base.scale);
+  scene.setNodeOpacity(node, base.opacity);
+}
+
 /** One animation of a pass: when it starts (ms into the pass), and where it takes the node from and to. */
 export interface ViroAnimationStep {
   at: number;

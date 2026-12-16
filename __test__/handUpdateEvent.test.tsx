@@ -80,7 +80,7 @@ describe("ViroVRSceneNavigator onHandUpdate", () => {
   it("tells native nobody listens when the prop is absent", () => {
     const props = nativeView({});
     expect(props.hasOnHandUpdateCallback).toBe(false);
-    expect(() => props.onHandUpdateViro({ nativeEvent: fixture })).not.toThrow();
+    expect(props.onHandUpdateViro).toBeUndefined();
   });
 
   it("uses the same event name the Android view manager registers", () => {
