@@ -1,0 +1,86 @@
+name: Verify Viro 3.5 Apple builds on Intel hosts
+on:
+  push:
+    branches: [verify/viro-3.5.0-apple]
+permissions:
+  contents: read
+  actions: read
+
+env:
+  VIRO_COMMIT: 'be6b44b9eb565f785b50bbfdf45713e181c618f6'
+  VIROCORE_COMMIT: '287ead17f762b9d9ea587f9ac0ae4e53b91e6d40'
+
+jobs:
+  renderer:
+    name: iOS renderer and world mesh with Xcode 16.4
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: mikevocalz/virocore
+          ref: ${{ env.VIROCORE_COMMIT }}
+          persist-credentials: false
+      - run: xcodebuild -version
+      - run: bash scripts/run-world-mesh-test.sh
+      - run: cd ios && pod install
+      - run: bash scripts/build_ios_framework.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: virokit-ios-${{ env.VIROCORE_COMMIT }}
+          path: ios/dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  paired:
+    name: Build iOS and visionOS from the pinned source pair
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+        working-directory: viro
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: viro
+          ref: ${{ env.VIRO_COMMIT }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: virocore
+          repository: mikevocalz/virocore
+          ref: ${{ env.VIROCORE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build Apple renderers and bridge
+        run: |
+          xcodebuild -version
+          npm ci
+          bash scripts/build-apple-pair.sh
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '49862877030'
+          artifact-ids: '17031558874'
+          merge-multiple: true
+          path: ${{ runner.temp }}/pico-package
+      - name: Verify Android integrity, source agreement and Apple payloads
+        run: |
+          archive="$RUNNER_TEMP/pico-package/reactvision-react-viro-3.5.0-moyo.0.tgz"
+          echo "37e073e6259487d42f5b46b600a6d884f2ac9ca6089f88c608b60945a3463c2d  $archive" | shasum -a 256 -c -
+          python3 scripts/build-pico-package.py pack-native "$archive" \
+            --virocore-commit "$VIROCORE_COMMIT" --out "$RUNNER_TEMP/native-package"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viro-native-${{ env.VIRO_COMMIT }}-${{ env.VIROCORE_COMMIT }}
+          path: ${{ runner.temp }}/native-package/
+          if-no-files-found: error
+          retention-days: 14
