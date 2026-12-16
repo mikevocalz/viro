@@ -1,3 +1,9 @@
+## Moyo fork · 3.5.0-moyo.1
+
+Based on ReactVision 3.5.0. Use the verified `viro-native` package from the [paired build](https://github.com/mikevocalz/viro/actions/workflows/pico-paired-package.yml) for Android, iOS and visionOS. The npm badge below tracks upstream. A source checkout alone does not verify the prebuilt native libraries.
+
+[SPECS components and ViroUI](docs/specs-experience.md#premium-components) · [Fork release notes](CHANGELOG.md)
+
 <p align="center" style="background-colour: #CCCCCC;">
   <a href="https://www.reactvision.xyz/">
     <img src="https://avatars.githubusercontent.com/u/74572641?s=200&v=4" alt="ReactVision logo" width="120px" height="120px">

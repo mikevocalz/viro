@@ -9,7 +9,7 @@ import { useTheme } from "../ViroUITheme";
 
 // The scrollbar's zone at the right edge, its drawn track (a radius under half its width leaves no duplicate
 // vertices where the corner arcs meet), and the shortest thumb.
-const BAR_ZONE = 0.07;
+export const BAR_ZONE = 0.07;
 const BAR_W = 0.014;
 const MIN_THUMB = 0.05;
 // Rows are squashed to a tenth of their depth so they all sit behind the clip strips, and the strips behind the
@@ -18,7 +18,9 @@ const ROW_DEPTH = 0.1;
 const CLIP_Z = 0.001;
 
 export type ViroUIScrollViewProps = {
-  x?: number; y?: number; width?: number; height: number; gap?: number; reveal?: number; children?: React.ReactNode;
+  x?: number; y?: number; width?: number; height: number; gap?: number; reveal?: number;
+  /** Initial offset in metres from the top. Takes precedence over reveal. */
+  initialOffset?: number; children?: React.ReactNode;
 };
 
 // The layers a scroll view's rows take and the order of its strips, for a scroll view on a card or in an open dropdown.
@@ -38,7 +40,7 @@ function rowLayers(outer: { text: number }) {
  * A row that scrolls out of the window is unmounted, so state kept inside it (an open dropdown, hover) starts over
  * when it scrolls back: keep a row's state in the scene.
  */
-export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = GAP, reveal, children }: ViroUIScrollViewProps) {
+export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = GAP, reveal, initialOffset, children }: ViroUIScrollViewProps) {
   useFits("ViroUIScrollView", x, y, width, height);
   const { materials } = useTheme();
   const outer = useLayer();
@@ -57,6 +59,7 @@ export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = G
   const maxOffset = Math.max(0, contentH - height);
   // A revealed row is centred in the window, as far as the ends allow.
   const [offset, setOffset] = useState(() =>
+    initialOffset !== undefined ? Math.max(0, Math.min(maxOffset, initialOffset)) :
     reveal === undefined || !sizes[reveal] ? 0 : Math.max(0, tops[reveal]! + sizes[reveal]![1] / 2 - height / 2));
   const off = Math.min(offset, maxOffset);
   const latest = useRef(off);
@@ -152,7 +155,8 @@ export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = G
   const rows = items.map((c, i) => {
     const h = sizes[i]![1];
     const cy = height / 2 - tops[i]! - h / 2 + off;
-    if (cy - h / 2 > height / 2 || cy + h / 2 < -height / 2) return null;
+    // A row touching the edge has no visible area and must not take taps.
+    if (Math.abs(cy) >= (height + h) / 2 - 1e-8) return null;
     return <Place key={c.key ?? i} x={-BAR_ZONE / 2} y={cy}>{c}</Place>;
   });
   const rowArea = area && {

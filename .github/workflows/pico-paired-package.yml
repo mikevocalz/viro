@@ -23,7 +23,7 @@ permissions:
 
 env:
   # PRs build this reviewed source snapshot; dispatches require an explicit SHA.
-  VIROCORE_COMMIT: ${{ inputs.virocore_commit || '287ead17f762b9d9ea587f9ac0ae4e53b91e6d40' }}
+  VIROCORE_COMMIT: ${{ inputs.virocore_commit || '6edfb8f292b6e0806ed5133a2c5010dc10785675' }}
 
 jobs:
   checks:

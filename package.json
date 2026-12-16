@@ -3,7 +3,7 @@
   "main": "dist/index.js",
   "module": "dist/index.js",
   "types": "dist/index.d.ts",
-  "version": "3.5.0-moyo.0",
+  "version": "3.5.0-moyo.1",
   "license": "MIT",
   "publishConfig": {
     "access": "public",
@@ -11,7 +11,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/ReactVision/viro.git"
+    "url": "git+ssh://git@github.com/mikevocalz/viro.git"
   },
   "description": "Maintained version of react-viro - New Architecture (Fabric) required",
   "scripts": {
@@ -26,7 +26,7 @@
     "bundle": "./prepare_release.sh",
     "bundle:pico": "python3 scripts/build-pico-package.py build",
     "test:native-artifacts": "python3 scripts/test_build_pico_package.py",
-    "copy-files": "cp -r ./components/Resources/ ./dist/components/Resources/",
+    "copy-files": "mkdir -p ./dist/components/Resources && cp -R ./components/Resources/. ./dist/components/Resources/",
     "clean": "rm -rf ./dist/ *.tgz node_modules/",
     "release": "release-it",
     "after:release": "./prepare_release.sh",

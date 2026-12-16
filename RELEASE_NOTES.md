@@ -1,5 +1,9 @@
 # Release Notes
 
+## v3.5.0-moyo.1
+
+SPECS premium components now render through ViroUI on the Viro side. The card owns movement and corner resizing. Scroll rows retain their authored columns. The Lens compiler continues to emit the same portable nodes and actions for Snap UI Kit. Android and Apple metadata follow the 3.5.0 fork version.
+
 ## v3.5.0
 
 **A UI kit for scenes, sound effects with no audio files, Quest hand outlines and Space Setup, web AR at 60 fps on recent phones, and some forty fixes from device checks on Android, iOS and Quest.**

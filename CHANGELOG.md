@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v3.5.0-moyo.1
+
+SPECS premium components now render through ViroUI on the Viro side. The card owns movement and corner resizing. Scroll rows retain their authored columns. The Lens compiler continues to emit the same portable nodes and actions for Snap UI Kit. Android and Apple metadata follow the 3.5.0 fork version.
+
 ## v3.5.0-moyo.0 — source sync
 
 Integrates ReactVision 3.4 and 3.5, including ViroUI, ReportOnly drags, ViroSynth and the 1.5 web renderer. Use a matching fork renderer and bridge build for native applications.

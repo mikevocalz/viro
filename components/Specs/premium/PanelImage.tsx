@@ -1,6 +1,6 @@
 import * as React from "react";
+import { ViroNode } from "../../ViroNode";
 import type { ImageSourcePropType } from "react-native";
-import { ViroImage } from "../../ViroImage";
 import type { PremiumBaseProps } from "./PremiumBaseProps";
 
 /** Props of {@linkcode PanelImage}. */
@@ -17,14 +17,10 @@ export interface PanelImageProps extends PremiumBaseProps {
  * labelled "{label}, didn't load".
  */
 export function PanelImage({ source, width, height, label, viroTag, ...transform }: PanelImageProps): React.ReactElement {
+  const { ViroUIImage } = require("../../UI/components/ViroUIImage") as typeof import("../../UI/components/ViroUIImage");
   return (
-    <ViroImage
-      viroTag={viroTag}
-      accessibilityLabel={label}
-      source={source}
-      {...(width !== undefined ? { width } : {})}
-      {...(height !== undefined ? { height } : {})}
-      {...transform}
-    />
+    <ViroNode viroTag={viroTag} accessibilityLabel={label} {...transform}>
+      <ViroUIImage source={source} width={width ?? 1} height={height ?? 1} />
+    </ViroNode>
   );
 }

@@ -1,10 +1,11 @@
 import * as React from "react";
+import { measure } from "../../UI/internal/layout";
+import { BUTTON_H } from "../../UI/ViroUIConstants";
+import { PanelText } from "./PanelText";
 import type { ViroSpecsButtonAuthoredState } from "../core/manifest";
-import { ViroFlexView } from "../../ViroFlexView";
 import { ViroNode } from "../../ViroNode";
-import { ViroText } from "../../ViroText";
 import type { PremiumBaseProps } from "./PremiumBaseProps";
-import { premiumButtonColors, premiumFontSize, premiumMeters, premiumTokens } from "./premiumTokens";
+import { premiumMeters, premiumTokens } from "./premiumTokens";
 
 /** Props of {@linkcode PanelButton}. */
 export interface PanelButtonProps extends PremiumBaseProps {
@@ -34,37 +35,28 @@ export interface PanelButtonProps extends PremiumBaseProps {
  * drives hover and pressed from interaction phases.
  */
 export function PanelButton({ label, state = "idle", errorMessage, onPress, onHover, width, height, children, viroTag, ...transform }: PanelButtonProps): React.ReactElement {
-  const colors = premiumButtonColors(state);
+  const { ViroUIButton } = require("../../UI/components/ViroUIButton") as typeof import("../../UI/components/ViroUIButton");
   const labelHeight = premiumMeters(premiumTokens.type.labelDeg);
   const h = height ?? labelHeight * premiumTokens.type.lineHeight + 2 * premiumMeters(premiumTokens.space.smDeg);
   const w = width ?? Math.max(h * 2.5, label.length * 0.55 * labelHeight + 2 * premiumMeters(premiumTokens.space.mdDeg));
   const inert = state === "disabled" || state === "loading";
+  const caption = state === "loading" ? "Working" : state === "selected" ? label + " ✓" : state === "error" ? "! " + label : label;
+  const tone = state === "error" ? "danger" : state === "selected" ? "primary" : "secondary";
+  if (!(w > 0 && h > 0)) return <></>;
+  const press = () => { if (!inert) onPress?.(); };
+  const scale = Math.min(h / BUTTON_H, w / measure(<ViroUIButton label={caption} onPress={press} />)[0]);
   return (
     <ViroNode viroTag={viroTag} accessibilityLabel={label} {...transform}>
-      <ViroFlexView
-        width={w}
-        height={h}
-        style={{ backgroundColor: colors.fill }}
-        onClick={inert || onPress === undefined ? undefined : () => onPress()}
-        onHover={inert || onHover === undefined ? undefined : (isHovering: boolean) => onHover(isHovering)}
-      />
-      <ViroText
-        text={state === "loading" ? "Working" : state === "selected" ? label + " ✓" : state === "error" ? "! " + label : label}
-        position={[0, 0, 0.001]}
-        width={w}
-        height={h}
-        style={{ fontSize: premiumFontSize("label"), fontWeight: "500", color: colors.text, textAlign: "center", textAlignVertical: "center" }}
-      />
-      {state === "error" && errorMessage !== undefined ? (
-        <ViroText
-          text={errorMessage}
-          position={[0, -h, 0.001]}
-          width={w * 2}
-          height={labelHeight * premiumTokens.type.lineHeight * 2}
-          style={{ fontSize: premiumFontSize("label"), color: premiumTokens.color.error, textAlign: "center" }}
-        />
-      ) : null}
-      {children}
+      <ViroNode scale={[scale, scale, 1]}>
+        <ViroUIButton label={caption} width={w / scale} tone={tone} disabled={inert}
+          onPress={press} onHover={inert ? undefined : onHover}>
+          {children && <ViroNode scale={[1 / scale, 1 / scale, 1]}>{children}</ViroNode>}
+        </ViroUIButton>
+      </ViroNode>
+      {state === "error" && errorMessage !== undefined && (
+        <PanelText text={errorMessage} role="label" position={[0, -h, 0.001]}
+          width={w * 2} height={labelHeight * premiumTokens.type.lineHeight * 2} />
+      )}
     </ViroNode>
   );
 }
