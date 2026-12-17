@@ -2,7 +2,7 @@
 "use strict";
 
 // Production consumer check for the Android packages. Packs this checkout,
-// installs the tarball into a fresh Expo SDK 58 app, runs `expo prebuild` with
+// installs the tarball into a fresh Expo SDK 59 app, runs `expo prebuild` with
 // the Viro plugin, and builds a release APK with R8 minification on (the
 // template's android.enableMinifyInReleaseBuilds=true is left as is). Then it
 // reads the APK: one copy of each native library, 16 KB-aligned arm64 ELF
@@ -85,6 +85,9 @@ function main() {
     dependencies: {
       "@reactvision/react-viro": `file:vendor/${tarball}`,
       expo: installedVersion("expo"),
+      // Keep the asset module and its network reporter on the same SDK patch set.
+      "expo-asset": installedVersion("expo-asset"),
+      "expo-modules-core": installedVersion("expo-modules-core"),
       react: installedVersion("react"),
       "react-native": installedVersion("react-native"),
       zustand: installedVersion("zustand"),

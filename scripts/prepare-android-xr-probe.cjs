@@ -88,6 +88,9 @@ async function main() {
     dependencies: {
       "@reactvision/react-viro": `file:vendor/${tarball}`,
       expo: installedVersion("expo"),
+      // Keep the asset module and its network reporter on the same SDK patch set.
+      "expo-asset": installedVersion("expo-asset"),
+      "expo-modules-core": installedVersion("expo-modules-core"),
       react: installedVersion("react"),
       "react-native": installedVersion("react-native"),
       zustand: installedVersion("zustand"),
