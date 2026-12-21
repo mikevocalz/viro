@@ -43,7 +43,7 @@ export function ViroUIButton({ label, icon, x = 0, y = 0, width, tone = "primary
     const message = `[Viro kit] ViroUIButton "${label}" needs about ${need.toFixed(2)} m for its label but is ${width} m wide. Leave width out, or shorten the label.`;
     if (!warned.has(message)) { warned.add(message); console.warn(message); }
   }, [label, icon, width]);
-  const ink = disabled ? colors.disabledText : tone === "primary" ? colors.primaryText : tone === "danger" ? colors.dangerText : tone === "success" ? colors.successText : tone === "warning" ? colors.warningText : colors.text;
+  const ink = disabled ? colors.disabledText : tone === "primary" ? (colors.primaryText ?? colors.text) : tone === "danger" ? (colors.dangerText ?? colors.text) : tone === "success" ? (colors.successText ?? colors.text) : tone === "warning" ? (colors.warningText ?? colors.text) : colors.text;
   // The label and icon are centred together; the label's own x and y stay 0 so the scene check can read them.
   const shift = icon ? (BUTTON_ICON + ICON_GAP) / 2 : 0;
   const labelW = w - iconWidth(icon);
