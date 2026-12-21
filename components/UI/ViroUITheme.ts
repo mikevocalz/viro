@@ -6,10 +6,10 @@ import { pngUri } from "./surfaces/png";
 
 export type ViroUIPalette = {
   card: string; panel: string; control: string; controlLit: string; primary: string; primaryLit: string;
-  success: string; successLit: string; successText: string;
-  warning: string; warningLit: string; warningText: string;
-  danger: string; dangerLit: string; dangerText: string;
-  primaryText: string;
+  success: string; successLit: string; successText?: string;
+  warning: string; warningLit: string; warningText?: string;
+  danger: string; dangerLit: string; dangerText?: string;
+  primaryText?: string;
   track: string; fill: string; text: string; secondaryText: string; disabledText: string;
 };
 
@@ -89,10 +89,10 @@ const ROLES = {
   track: (p: ViroUIPalette) => flat(p.track),
   fill: (p: ViroUIPalette) => flat(p.fill),
   ink: (p: ViroUIPalette) => flat(p.text),
-  inkPrimary: (p: ViroUIPalette) => flat(p.primaryText),
-  inkDanger: (p: ViroUIPalette) => flat(p.dangerText),
-  inkSuccess: (p: ViroUIPalette) => flat(p.successText),
-  inkWarning: (p: ViroUIPalette) => flat(p.warningText),
+  inkPrimary: (p: ViroUIPalette) => flat(p.primaryText ?? p.text),
+  inkDanger: (p: ViroUIPalette) => flat(p.dangerText ?? p.text),
+  inkSuccess: (p: ViroUIPalette) => flat(p.successText ?? p.text),
+  inkWarning: (p: ViroUIPalette) => flat(p.warningText ?? p.text),
   inkDim: (p: ViroUIPalette) => flat(p.secondaryText),
   inkOff: (p: ViroUIPalette) => flat(p.disabledText),
   // The lit card: rough and non-metallic so the face stays dark under any light, keeping white text at 4.5:1.
