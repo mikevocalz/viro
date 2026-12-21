@@ -22,7 +22,7 @@ export function ViroUIIconButton({ icon, x = 0, y = 0, size = BUTTON_H, tone = "
   return (
     <ViroUIPressable x={x} y={y} disabled={disabled} onPress={onPress} onHover={setHover}>
       <ViroPolygon highAccuracyEvents vertices={roundedRect(size, size, size / 2)} holes={[]} materials={[face]} renderingOrder={layer.highlight} shadowCastingBitMask={0} />
-      <ViroUIIcon name={icon} y={0} size={size * 0.45} tone={disabled ? "disabled" : tone === "primary" ? "onPrimary" : tone === "danger" ? "onDanger" : "primary"} />
+      <ViroUIIcon name={icon} y={0} size={size * 0.45} tone={disabled ? "disabled" : tone === "primary" ? "onPrimary" : tone === "danger" ? "onDanger" : tone === "success" ? "onSuccess" : tone === "warning" ? "onWarning" : "primary"} />
     </ViroUIPressable>
   );
 }
