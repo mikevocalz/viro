@@ -179,6 +179,10 @@ public class VRT3DObject extends VRTControl {
 
         super.onPropsSet();
 
+        // The previous geometry is about to be detached. Drop its cached
+        // material clones/originals before async loading can deliver uniforms.
+        resetMaterialMergeTracking();
+
         Node nodeJni = getNodeJni();
         if (nodeJni != null && !isTornDown()){
             nodeJni.removeAllChildNodes();
