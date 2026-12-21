@@ -88,7 +88,7 @@ test("primary and danger button labels use their semantic foreground tokens", ()
       <ViroUIButton label="Primary" icon="close" onPress={() => {}} />
       <ViroUIButton label="Delete" icon="close" tone="danger" onPress={() => {}} />
       <ViroUIButton label="Success" icon="check" tone="success" onPress={() => {}} />
-      <ViroUIButton label="Warning" icon="alert" tone="warning" onPress={() => {}} />
+      <ViroUIButton label="Warning" icon="info" tone="warning" onPress={() => {}} />
       <ViroUIIconButton icon="close" tone="danger" onPress={() => {}} />
     </>);
     expect(root.findAllByType(ViroUIText).map(node => node.props.color)).toEqual(["#000d1a", "#ffffff", "#ffffff", "#000000"]);
