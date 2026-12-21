@@ -43,7 +43,7 @@ export function ViroUIButton({ label, icon, x = 0, y = 0, width, tone = "primary
     const message = `[Viro kit] ViroUIButton "${label}" needs about ${need.toFixed(2)} m for its label but is ${width} m wide. Leave width out, or shorten the label.`;
     if (!warned.has(message)) { warned.add(message); console.warn(message); }
   }, [label, icon, width]);
-  const ink = disabled ? colors.disabledText : tone === "primary" ? colors.primaryText : tone === "danger" ? colors.dangerText : colors.text;
+  const ink = disabled ? colors.disabledText : tone === "primary" ? colors.primaryText : tone === "danger" ? colors.dangerText : tone === "success" ? colors.successText : tone === "warning" ? colors.warningText : colors.text;
   // The label and icon are centred together; the label's own x and y stay 0 so the scene check can read them.
   const shift = icon ? (BUTTON_ICON + ICON_GAP) / 2 : 0;
   const labelW = w - iconWidth(icon);
@@ -51,7 +51,7 @@ export function ViroUIButton({ label, icon, x = 0, y = 0, width, tone = "primary
     <ViroUIPressable x={x} y={y} disabled={disabled} onPress={onPress} onHover={onHover ? (on) => { setHover(on); if (!disabled) onHover(on); } : setHover}>
       <ViroPolygon highAccuracyEvents vertices={roundedRect(w, BUTTON_H, BUTTON_H / 2)} holes={[]}
         materials={[disabled ? materials.buttonOff : materials[TONE[tone][hover ? 1 : 0]]]} renderingOrder={layer.highlight} shadowCastingBitMask={0} />
-      {icon && <ViroUIIcon name={icon} x={shift - Math.min(labelWidth(label), labelW) / 2 - ICON_GAP - BUTTON_ICON / 2} y={0} size={BUTTON_ICON} tone={disabled ? "disabled" : tone === "primary" ? "onPrimary" : tone === "danger" ? "onDanger" : "primary"} />}
+      {icon && <ViroUIIcon name={icon} x={shift - Math.min(labelWidth(label), labelW) / 2 - ICON_GAP - BUTTON_ICON / 2} y={0} size={BUTTON_ICON} tone={disabled ? "disabled" : tone === "primary" ? "onPrimary" : tone === "danger" ? "onDanger" : tone === "success" ? "onSuccess" : tone === "warning" ? "onWarning" : "primary"} />}
       <ViroNode position={[shift, 0, 0]}>
         <ViroUIText text={label} width={labelW} y={0} lines={1} color={ink} bold align="center" />
       </ViroNode>
