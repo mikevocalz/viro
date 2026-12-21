@@ -6,7 +6,7 @@ import { useFits, useLayer } from "../internal/layout";
 import { useTheme } from "../ViroUITheme";
 
 const INK = {
-  primary: "ink", secondary: "inkDim", disabled: "inkOff", accent: "button", success: "successLit", warning: "warningLit", danger: "dangerLit",
+  primary: "ink", onPrimary: "inkPrimary", onDanger: "inkDanger", secondary: "inkDim", disabled: "inkOff", accent: "button", success: "successLit", warning: "warningLit", danger: "dangerLit",
 } as const;
 
 export type ViroUIIconProps = {
