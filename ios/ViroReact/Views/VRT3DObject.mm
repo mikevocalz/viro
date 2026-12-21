@@ -196,6 +196,11 @@
         return;
     }
     
+    // The override map contains non-owning pointers into the old model's
+    // cloned materials. Drop those references before detaching the old tree;
+    // uniform updates can arrive while the replacement model is still loading.
+    [self.shaderOverrideMap removeAllObjects];
+
     // Clear all child nodes of this control before loading our 3D models
     for (std::shared_ptr<VRONode> child : self.node->getChildNodes()) {
         child->removeFromParentNode();
