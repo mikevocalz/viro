@@ -4,6 +4,7 @@ import { PanelButton, PanelImage, PanelText, SpatialPanel, SpatialScrollView } f
 import { ViroUICard } from "../components/UI/components/ViroUICard";
 import { ViroUIPanel } from "../components/UI/components/ViroUIPanel";
 import { ViroUIButton } from "../components/UI/components/ViroUIButton";
+import { setTheme, THEME } from "../components/UI/ViroUITheme";
 import { ViroUIImage } from "../components/UI/components/ViroUIImage";
 import { ViroUIText } from "../components/UI/components/ViroUIText";
 import { ViroUIScrollView } from "../components/UI/components/ViroUIScrollView";
@@ -67,4 +68,24 @@ test("the navigation gallery scrolls complete two-column rows from initialIndex"
   expect(scroll.props.initialOffset).toBe(0.13);
   expect(React.Children.count(scroll.props.children)).toBe(4);
   expect(scroll.findAllByType(PanelButton).map(b => b.props.label)).toEqual(["2", "3", "4", "5"]);
+});
+
+test("primary and danger button labels use their semantic foreground tokens", () => {
+  const previous = { ...THEME };
+  try {
+    setTheme({
+      primary: "#f37021",
+      primaryText: "#000d1a",
+      danger: "#b42318",
+      dangerText: "#ffffff",
+      text: "#15181d",
+    });
+    const root = mount(<>
+      <ViroUIButton label="Primary" onPress={() => {}} />
+      <ViroUIButton label="Delete" tone="danger" onPress={() => {}} />
+    </>);
+    expect(root.findAllByType(ViroUIText).map(node => node.props.color)).toEqual(["#000d1a", "#ffffff"]);
+  } finally {
+    act(() => { setTheme(previous); });
+  }
 });
