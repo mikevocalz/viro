@@ -81,6 +81,8 @@ const ROLES = {
   track: (p: ViroUIPalette) => flat(p.track),
   fill: (p: ViroUIPalette) => flat(p.fill),
   ink: (p: ViroUIPalette) => flat(p.text),
+  inkPrimary: (p: ViroUIPalette) => flat(p.primaryText),
+  inkDanger: (p: ViroUIPalette) => flat(p.dangerText),
   inkDim: (p: ViroUIPalette) => flat(p.secondaryText),
   inkOff: (p: ViroUIPalette) => flat(p.disabledText),
   // The lit card: rough and non-metallic so the face stays dark under any light, keeping white text at 4.5:1.
