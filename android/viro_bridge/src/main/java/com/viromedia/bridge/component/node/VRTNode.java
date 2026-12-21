@@ -1071,6 +1071,21 @@ public class VRTNode extends VRTComponent {
         }
     }
 
+    /**
+     * Drop non-owning material clone references and cached originals before a model
+     * replaces its geometry. Override props remain intact and are reapplied after load.
+     */
+    public void resetMaterialMergeTracking() {
+        sShaderOverrideNodesRegistry.remove(getId());
+        if (mShaderOverrideMap != null) {
+            mShaderOverrideMap.clear();
+        }
+        if (mChildNodeOriginalMaterials != null) {
+            mChildNodeOriginalMaterials.clear();
+        }
+        mOriginalEmbeddedMaterials = null;
+    }
+
     public void setShaderOverrides(List<String> shaderOverrides) {
         mShaderOverrides = shaderOverrides;
         refreshMaterialMerges();
