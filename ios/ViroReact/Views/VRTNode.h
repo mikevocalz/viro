@@ -52,6 +52,8 @@ extern const int k2DPointsPerSpatialUnit;
 
 // Class method to update shader overrides for a specific material across all nodes
 + (void)updateShaderOverridesForMaterial:(NSString *)materialName;
+// Drop non-owning material pointers and cached originals before replacing model geometry.
+- (void)resetMaterialMergeTracking;
 
 @property (readwrite, nonatomic) std::shared_ptr<VRONode> node;
 @property (readwrite, nonatomic) std::shared_ptr<VROEventDelegateiOS> eventDelegate;
