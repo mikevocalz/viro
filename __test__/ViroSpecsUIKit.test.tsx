@@ -4,6 +4,8 @@ import { PanelButton, PanelImage, PanelText, SpatialPanel, SpatialScrollView } f
 import { ViroUICard } from "../components/UI/components/ViroUICard";
 import { ViroUIPanel } from "../components/UI/components/ViroUIPanel";
 import { ViroUIButton } from "../components/UI/components/ViroUIButton";
+import { ViroUIIcon } from "../components/UI/components/ViroUIIcon";
+import { ViroUIIconButton } from "../components/UI/components/ViroUIIconButton";
 import { setTheme, THEME } from "../components/UI/ViroUITheme";
 import { ViroUIImage } from "../components/UI/components/ViroUIImage";
 import { ViroUIText } from "../components/UI/components/ViroUIText";
@@ -81,10 +83,12 @@ test("primary and danger button labels use their semantic foreground tokens", ()
       text: "#15181d",
     });
     const root = mount(<>
-      <ViroUIButton label="Primary" onPress={() => {}} />
-      <ViroUIButton label="Delete" tone="danger" onPress={() => {}} />
+      <ViroUIButton label="Primary" icon="close" onPress={() => {}} />
+      <ViroUIButton label="Delete" icon="close" tone="danger" onPress={() => {}} />
+      <ViroUIIconButton icon="close" tone="danger" onPress={() => {}} />
     </>);
     expect(root.findAllByType(ViroUIText).map(node => node.props.color)).toEqual(["#000d1a", "#ffffff"]);
+    expect(root.findAllByType(ViroUIIcon).map(node => node.props.tone)).toEqual(["onPrimary", "onDanger", "onDanger"]);
   } finally {
     act(() => { setTheme(previous); });
   }
