@@ -45,6 +45,7 @@ const HIGH_CONTRAST: ViroUIPalette = {
   primary: "#0057D9",
   primaryLit: "#0A5EE0",
   primaryText: "#FFFFFF",
+  dangerText: "#FFFFFF",
   success: "#1D7424",
   successLit: "#227B29",
   warning: "#965200",
