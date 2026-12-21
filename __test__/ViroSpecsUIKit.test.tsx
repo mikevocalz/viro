@@ -80,15 +80,19 @@ test("primary and danger button labels use their semantic foreground tokens", ()
       primaryText: "#000d1a",
       danger: "#b42318",
       dangerText: "#ffffff",
+      successText: "#ffffff",
+      warningText: "#000000",
       text: "#15181d",
     });
     const root = mount(<>
       <ViroUIButton label="Primary" icon="close" onPress={() => {}} />
       <ViroUIButton label="Delete" icon="close" tone="danger" onPress={() => {}} />
+      <ViroUIButton label="Success" icon="check" tone="success" onPress={() => {}} />
+      <ViroUIButton label="Warning" icon="alert" tone="warning" onPress={() => {}} />
       <ViroUIIconButton icon="close" tone="danger" onPress={() => {}} />
     </>);
-    expect(root.findAllByType(ViroUIText).map(node => node.props.color)).toEqual(["#000d1a", "#ffffff"]);
-    expect(root.findAllByType(ViroUIIcon).map(node => node.props.tone)).toEqual(["onPrimary", "onDanger", "onDanger"]);
+    expect(root.findAllByType(ViroUIText).map(node => node.props.color)).toEqual(["#000d1a", "#ffffff", "#ffffff", "#000000"]);
+    expect(root.findAllByType(ViroUIIcon).map(node => node.props.tone)).toEqual(["onPrimary", "onDanger", "onSuccess", "onWarning", "onDanger"]);
   } finally {
     act(() => { setTheme(previous); });
   }
