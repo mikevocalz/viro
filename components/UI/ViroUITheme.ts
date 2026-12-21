@@ -19,6 +19,7 @@ const DARK: ViroUIPalette = {
   primary: "#0B66E4",
   primaryLit: "#1A6FEE",
   primaryText: "#FFFFFF",
+  dangerText: "#FFFFFF",
   success: "#2E7D32",
   successLit: "#33873A",
   warning: "#A15C00",
