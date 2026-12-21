@@ -915,6 +915,17 @@ static void VRTMergeAuthoredMaterialProperties(const std::shared_ptr<VROMaterial
 
 // Re-merges after either override prop changes, or puts the model's own materials back
 // once neither names anything.
+- (void)resetMaterialMergeTracking {
+    // The model is about to be replaced, so none of the cached material owners
+    // or raw clone pointers can be reused by the replacement geometry.
+    [shaderOverrideNodesRegistry removeObject:self];
+    [self.shaderOverrideMap removeAllObjects];
+    [self.shaderMaterialsMap removeAllObjects];
+    _originalEmbeddedMaterials.clear();
+    _childNodeOriginalMaterials.clear();
+    _childNodeMaterialMergeOriginals.clear();
+}
+
 - (void)refreshMaterialMerges {
     if ([self hasMaterialMerges]) {
         [self applyShaderOverrides];
