@@ -97,3 +97,35 @@ test("primary and danger button labels use their semantic foreground tokens", ()
     act(() => { setTheme(previous); });
   }
 });
+
+const labelColor = () => {
+  const root = mount(<ViroUIButton label="Go" onPress={() => {}} />);
+  return root.findByType(ViroUIText).props.color;
+};
+
+test("a palette from before the semantic roles keeps its own text colour on buttons", () => {
+  const previous = { ...THEME };
+  const { primaryText, dangerText, successText, warningText, ...legacy } = THEME;
+  try {
+    act(() => { setTheme({ primaryText: "#00ff00" }); });
+    act(() => { setTheme({ ...legacy, text: "#111111" }); });
+    expect(labelColor()).toBe("#111111");
+    expect([THEME.dangerText, THEME.successText, THEME.warningText]).toEqual(["#111111", "#111111", "#111111"]);
+  } finally {
+    act(() => { setTheme(previous); });
+  }
+});
+
+test("a partial theme moves button labels with text until a role has its own colour", () => {
+  const previous = { ...THEME };
+  try {
+    act(() => { setTheme({ text: "#222222" }); });
+    expect(labelColor()).toBe("#222222");
+    act(() => { setTheme({ primaryText: "#00ff00" }); });
+    act(() => { setTheme({ text: "#333333" }); });
+    expect(labelColor()).toBe("#00ff00");
+    expect(THEME.dangerText).toBe("#333333");
+  } finally {
+    act(() => { setTheme(previous); });
+  }
+});

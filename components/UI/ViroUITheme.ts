@@ -69,6 +69,8 @@ const HIGH_CONTRAST: ViroUIPalette = {
 export const THEMES = { dark: DARK, highContrast: HIGH_CONTRAST };
 export type ViroUIThemeName = keyof typeof THEMES;
 
+const TEXT_ROLES = ["primaryText", "dangerText", "successText", "warningText"] as const;
+
 /** The palette in use. setTheme changes it in place, so this always holds the current colours. */
 export const THEME: ViroUIPalette = { ...DARK };
 
@@ -154,31 +156,17 @@ export function setTheme(theme: ViroUIThemeName | Partial<ViroUIPalette>) {
     console.warn(`[Viro kit] ViroUI.setTheme: no theme "${theme}". The themes are ${Object.keys(THEMES).join(", ")}.`);
     return;
   }
-  const supplied = typeof theme === "string" ? THEMES[theme] : theme;
-  const legacyKeys: (keyof ViroUIPalette)[] = [
-    "card", "panel", "control", "controlLit", "primary", "primaryLit",
-    "success", "successLit", "warning", "warningLit", "danger", "dangerLit",
-    "track", "fill", "text", "secondaryText", "disabledText",
-  ];
-  const isLegacyCompletePalette = typeof theme !== "string"
-    && !("primaryText" in supplied)
-    && !("dangerText" in supplied)
-    && !("successText" in supplied)
-    && !("warningText" in supplied)
-    && legacyKeys.every((key) => key in supplied);
+  const supplied: Partial<ViroUIPalette> = typeof theme === "string" ? THEMES[theme] : theme;
   const next: ViroUIPalette = { ...THEME };
   for (const [k, v] of Object.entries(supplied)) {
     if (k in DARK) next[k as keyof ViroUIPalette] = v;
     else console.warn(`[Viro kit] ViroUI.setTheme: "${k}" is not a palette colour. The colours are ${Object.keys(DARK).join(", ")}.`);
   }
-  // A complete palette created against the pre-semantic-role API has no role fields.
-  // Derive them from its custom text colour instead of retaining the current theme's
-  // semantic defaults (which may be white and fail contrast on a custom primary).
-  if (isLegacyCompletePalette) {
-    next.primaryText = next.text;
-    next.dangerText = next.text;
-    next.successText = next.text;
-    next.warningText = next.text;
+  // Labels used `text` before the tones had roles of their own. A role left out keeps following it, unless an
+  // earlier theme gave that role its own colour. A whole palette replaces that too.
+  const wholePalette = Object.keys(DARK).every((k) => k in supplied || TEXT_ROLES.some((role) => role === k));
+  for (const role of TEXT_ROLES) {
+    if (supplied[role] === undefined && (wholePalette || THEME[role] === THEME.text)) next[role] = next.text;
   }
   Object.assign(THEME, next);
   current = { colors: { ...THEME }, materials: materialsFor(THEME) };
