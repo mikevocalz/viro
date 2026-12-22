@@ -6,7 +6,10 @@ import { pngUri } from "./surfaces/png";
 
 export type ViroUIPalette = {
   card: string; panel: string; control: string; controlLit: string; primary: string; primaryLit: string;
-  success: string; successLit: string; warning: string; warningLit: string; danger: string; dangerLit: string;
+  success: string; successLit: string; successText?: string;
+  warning: string; warningLit: string; warningText?: string;
+  danger: string; dangerLit: string; dangerText?: string;
+  primaryText?: string;
   track: string; fill: string; text: string; secondaryText: string; disabledText: string;
 };
 
@@ -18,6 +21,10 @@ const DARK: ViroUIPalette = {
   controlLit: "#4C4D4F",
   primary: "#0B66E4",
   primaryLit: "#1A6FEE",
+  primaryText: "#FFFFFF",
+  dangerText: "#FFFFFF",
+  successText: "#FFFFFF",
+  warningText: "#FFFFFF",
   success: "#2E7D32",
   successLit: "#33873A",
   warning: "#A15C00",
@@ -42,6 +49,10 @@ const HIGH_CONTRAST: ViroUIPalette = {
   controlLit: "#616161",
   primary: "#0057D9",
   primaryLit: "#0A5EE0",
+  primaryText: "#FFFFFF",
+  dangerText: "#FFFFFF",
+  successText: "#FFFFFF",
+  warningText: "#FFFFFF",
   success: "#1D7424",
   successLit: "#227B29",
   warning: "#965200",
@@ -57,6 +68,8 @@ const HIGH_CONTRAST: ViroUIPalette = {
 
 export const THEMES = { dark: DARK, highContrast: HIGH_CONTRAST };
 export type ViroUIThemeName = keyof typeof THEMES;
+
+const TEXT_ROLES = ["primaryText", "dangerText", "successText", "warningText"] as const;
 
 /** The palette in use. setTheme changes it in place, so this always holds the current colours. */
 export const THEME: ViroUIPalette = { ...DARK };
@@ -78,6 +91,10 @@ const ROLES = {
   track: (p: ViroUIPalette) => flat(p.track),
   fill: (p: ViroUIPalette) => flat(p.fill),
   ink: (p: ViroUIPalette) => flat(p.text),
+  inkPrimary: (p: ViroUIPalette) => flat(p.primaryText ?? p.text),
+  inkDanger: (p: ViroUIPalette) => flat(p.dangerText ?? p.text),
+  inkSuccess: (p: ViroUIPalette) => flat(p.successText ?? p.text),
+  inkWarning: (p: ViroUIPalette) => flat(p.warningText ?? p.text),
   inkDim: (p: ViroUIPalette) => flat(p.secondaryText),
   inkOff: (p: ViroUIPalette) => flat(p.disabledText),
   // The lit card: rough and non-metallic so the face stays dark under any light, keeping white text at 4.5:1.
@@ -139,10 +156,17 @@ export function setTheme(theme: ViroUIThemeName | Partial<ViroUIPalette>) {
     console.warn(`[Viro kit] ViroUI.setTheme: no theme "${theme}". The themes are ${Object.keys(THEMES).join(", ")}.`);
     return;
   }
+  const supplied: Partial<ViroUIPalette> = typeof theme === "string" ? THEMES[theme] : theme;
   const next: ViroUIPalette = { ...THEME };
-  for (const [k, v] of Object.entries(typeof theme === "string" ? THEMES[theme] : theme)) {
+  for (const [k, v] of Object.entries(supplied)) {
     if (k in DARK) next[k as keyof ViroUIPalette] = v;
     else console.warn(`[Viro kit] ViroUI.setTheme: "${k}" is not a palette colour. The colours are ${Object.keys(DARK).join(", ")}.`);
+  }
+  // Labels used `text` before the tones had roles of their own. A role left out keeps following it, unless an
+  // earlier theme gave that role its own colour. A whole palette replaces that too.
+  const wholePalette = Object.keys(DARK).every((k) => k in supplied || TEXT_ROLES.some((role) => role === k));
+  for (const role of TEXT_ROLES) {
+    if (supplied[role] === undefined && (wholePalette || THEME[role] === THEME.text)) next[role] = next.text;
   }
   Object.assign(THEME, next);
   current = { colors: { ...THEME }, materials: materialsFor(THEME) };

@@ -4,6 +4,9 @@ import { PanelButton, PanelImage, PanelText, SpatialPanel, SpatialScrollView } f
 import { ViroUICard } from "../components/UI/components/ViroUICard";
 import { ViroUIPanel } from "../components/UI/components/ViroUIPanel";
 import { ViroUIButton } from "../components/UI/components/ViroUIButton";
+import { ViroUIIcon } from "../components/UI/components/ViroUIIcon";
+import { ViroUIIconButton } from "../components/UI/components/ViroUIIconButton";
+import { setTheme, THEME } from "../components/UI/ViroUITheme";
 import { ViroUIImage } from "../components/UI/components/ViroUIImage";
 import { ViroUIText } from "../components/UI/components/ViroUIText";
 import { ViroUIScrollView } from "../components/UI/components/ViroUIScrollView";
@@ -67,4 +70,62 @@ test("the navigation gallery scrolls complete two-column rows from initialIndex"
   expect(scroll.props.initialOffset).toBe(0.13);
   expect(React.Children.count(scroll.props.children)).toBe(4);
   expect(scroll.findAllByType(PanelButton).map(b => b.props.label)).toEqual(["2", "3", "4", "5"]);
+});
+
+test("primary and danger button labels use their semantic foreground tokens", () => {
+  const previous = { ...THEME };
+  try {
+    setTheme({
+      primary: "#f37021",
+      primaryText: "#000d1a",
+      danger: "#b42318",
+      dangerText: "#ffffff",
+      successText: "#ffffff",
+      warningText: "#000000",
+      text: "#15181d",
+    });
+    const root = mount(<>
+      <ViroUIButton label="Primary" icon="close" onPress={() => {}} />
+      <ViroUIButton label="Delete" icon="close" tone="danger" onPress={() => {}} />
+      <ViroUIButton label="Success" icon="check" tone="success" onPress={() => {}} />
+      <ViroUIButton label="Warning" icon="info" tone="warning" onPress={() => {}} />
+      <ViroUIIconButton icon="close" tone="danger" onPress={() => {}} />
+    </>);
+    expect(root.findAllByType(ViroUIText).map(node => node.props.color)).toEqual(["#000d1a", "#ffffff", "#ffffff", "#000000"]);
+    expect(root.findAllByType(ViroUIIcon).map(node => node.props.tone)).toEqual(["onPrimary", "onDanger", "onSuccess", "onWarning", "onDanger"]);
+  } finally {
+    act(() => { setTheme(previous); });
+  }
+});
+
+const labelColor = () => {
+  const root = mount(<ViroUIButton label="Go" onPress={() => {}} />);
+  return root.findByType(ViroUIText).props.color;
+};
+
+test("a palette from before the semantic roles keeps its own text colour on buttons", () => {
+  const previous = { ...THEME };
+  const { primaryText, dangerText, successText, warningText, ...legacy } = THEME;
+  try {
+    act(() => { setTheme({ primaryText: "#00ff00" }); });
+    act(() => { setTheme({ ...legacy, text: "#111111" }); });
+    expect(labelColor()).toBe("#111111");
+    expect([THEME.dangerText, THEME.successText, THEME.warningText]).toEqual(["#111111", "#111111", "#111111"]);
+  } finally {
+    act(() => { setTheme(previous); });
+  }
+});
+
+test("a partial theme moves button labels with text until a role has its own colour", () => {
+  const previous = { ...THEME };
+  try {
+    act(() => { setTheme({ text: "#222222" }); });
+    expect(labelColor()).toBe("#222222");
+    act(() => { setTheme({ primaryText: "#00ff00" }); });
+    act(() => { setTheme({ text: "#333333" }); });
+    expect(labelColor()).toBe("#00ff00");
+    expect(THEME.dangerText).toBe("#333333");
+  } finally {
+    act(() => { setTheme(previous); });
+  }
 });
