@@ -225,11 +225,6 @@
         return;
     }
     
-    // Drop raw clone pointers and every cached original-material list before
-    // detaching the old tree. Uniform updates can arrive while the replacement
-    // model is still loading, and the new geometry must establish its own baseline.
-    [self resetMaterialMergeTracking];
-
     // Clear all child nodes of this control before loading our 3D models
     for (std::shared_ptr<VRONode> child : self.node->getChildNodes()) {
         child->removeFromParentNode();
