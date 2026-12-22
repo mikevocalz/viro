@@ -57,4 +57,18 @@ describe("Viro3DObject materialOverrides", () => {
     expect(ios).toContain("RCT_EXPORT_VIEW_PROPERTY(materialOverrides, NSDictionary)");
     expect(android).toContain('@ReactProp(name = "materialOverrides")');
   });
+
+  // virocore's VROShaderFactory puts a custom surface modifier before pbr_surface, which copies
+  // _surface into `albedo` and `F0`. A macro of either name left in the modifier would rewrite
+  // those declarations, and any fragment modifier's own use of the names.
+  it("hands shader modifiers to the renderer without macros of its own", () => {
+    const root = path.resolve(__dirname, "..");
+    for (const file of [
+      "ios/ViroReact/Modules/VRTMaterialManager.mm",
+      "ios/ViroReact/Views/VRTNode.mm",
+      "android/viro_bridge/src/main/java/com/viromedia/bridge/module/MaterialManager.java",
+    ]) {
+      expect(fs.readFileSync(path.join(root, file), "utf-8")).not.toMatch(/#\s*define\s+(albedo|F0)\b/);
+    }
+  });
 });

@@ -12,10 +12,6 @@
 - Android: a shader uniform update that falls inside the 30 ms throttle window is now sent when the window ends instead of being dropped. The last value of an animation (a blend reaching 1) used to be lost when it came less than 30 ms after the one before.
 - `materialOverrides` parsing on Android lives in `MaterialOverrides.parse` and has a JVM test (`MaterialOverridesTest`); `__test__/materialOverrides.test.tsx` checks the prop reaches the native view and both view managers declare it.
 
-### Fixed
-
-- **A surface shader modifier now changes what a PBR material looks like (iOS and Android).** The renderer injects custom surface modifiers after its own `pbr_surface` modifier, and that modifier has already copied `_surface.diffuse_color` into `albedo` and `F0` by the time a custom one runs. A surface modifier that recoloured a PBR material, such as a cloth blend merged through `materialOverrides`, therefore changed nothing the lighting read. The bridges now append four preprocessor lines to every surface modifier registered from JS (`VRTShaderModifierCode` in `VRTMaterialManager.mm`, `ShaderModifierCode` on Android). They define `albedo` and `F0` as expressions over `_surface.diffuse_color` and `_surface.metalness`, so the PBR lighting and ambient code injected after the surface body reads the surface as the modifier left it. The macros only expand where lighting code names them. Blinn, Lambert, Phong and Constant shaders, which never name them, compile as before, including the Adreno constant shaders that have no `metalness` field. The renderer is unchanged.
-
 ## v3.5.0-moyo.1
 
 SPECS premium components now render through ViroUI on the Viro side. The card owns movement and corner resizing. Scroll rows retain their authored columns. The Lens compiler continues to emit the same portable nodes and actions for Snap UI Kit. Android and Apple metadata follow the 3.5.0 fork version.

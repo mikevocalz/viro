@@ -59,9 +59,9 @@ type Props = {
    *
    * A surface modifier in the merged material starts from the model material's own
    * look: on entry `_surface.diffuse_color` is its base colour times its own diffuse
-   * texture, so a blend can fade from that to a new texture. Whatever the modifier
-   * leaves in `_surface.diffuse_color` and `_surface.metalness` is what PBR lighting
-   * uses (the bridge appends `albedo` and `F0` macros to every surface modifier).
+   * texture, so a blend can fade from that to a new texture. PBR lighting
+   * reads `_surface` after the modifier, so it lights the colour, roughness and
+   * metalness the modifier leaves there.
    *
    * iOS and Android. The Viro Web Renderer does not support it yet and warns once.
    *
