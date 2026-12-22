@@ -154,10 +154,31 @@ export function setTheme(theme: ViroUIThemeName | Partial<ViroUIPalette>) {
     console.warn(`[Viro kit] ViroUI.setTheme: no theme "${theme}". The themes are ${Object.keys(THEMES).join(", ")}.`);
     return;
   }
+  const supplied = typeof theme === "string" ? THEMES[theme] : theme;
+  const legacyKeys: (keyof ViroUIPalette)[] = [
+    "card", "panel", "control", "controlLit", "primary", "primaryLit",
+    "success", "successLit", "warning", "warningLit", "danger", "dangerLit",
+    "track", "fill", "text", "secondaryText", "disabledText",
+  ];
+  const isLegacyCompletePalette = typeof theme !== "string"
+    && !("primaryText" in supplied)
+    && !("dangerText" in supplied)
+    && !("successText" in supplied)
+    && !("warningText" in supplied)
+    && legacyKeys.every((key) => key in supplied);
   const next: ViroUIPalette = { ...THEME };
-  for (const [k, v] of Object.entries(typeof theme === "string" ? THEMES[theme] : theme)) {
+  for (const [k, v] of Object.entries(supplied)) {
     if (k in DARK) next[k as keyof ViroUIPalette] = v;
     else console.warn(`[Viro kit] ViroUI.setTheme: "${k}" is not a palette colour. The colours are ${Object.keys(DARK).join(", ")}.`);
+  }
+  // A complete palette created against the pre-semantic-role API has no role fields.
+  // Derive them from its custom text colour instead of retaining the current theme's
+  // semantic defaults (which may be white and fail contrast on a custom primary).
+  if (isLegacyCompletePalette) {
+    next.primaryText = next.text;
+    next.dangerText = next.text;
+    next.successText = next.text;
+    next.warningText = next.text;
   }
   Object.assign(THEME, next);
   current = { colors: { ...THEME }, materials: materialsFor(THEME) };
