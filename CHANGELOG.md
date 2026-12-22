@@ -8,9 +8,15 @@
 
 ### Changed
 
-- iOS (`VRTNode.mm`) and Android (`VRTNode.java`) build each geometry's materials in one pass: a material no override names is passed through untouched, and a named one is copied once and every override that applies merges into the copy. With several `shaderOverrides` names the last registered one still wins, as before.
-- Android: a shader uniform update that falls inside the 30 ms throttle window is now sent when the window ends instead of being dropped. The last value of an animation (a blend reaching 1) used to be lost when it came less than 30 ms after the one before.
-- `materialOverrides` parsing on Android lives in `MaterialOverrides.parse` and has a JVM test (`MaterialOverridesTest`); `__test__/materialOverrides.test.tsx` checks the prop reaches the native view and both view managers declare it.
+- iOS (`VRTNode.mm`) and Android (`VRTNode.java`) build each geometry's materials in one pass: a material no override names is passed through, and a named one is copied once and every override that applies merges into the copy. With several `shaderOverrides` names the last registered one still wins, as before.
+- `ViroMaterials.updateShaderUniform` changes only the named uniform on the merged copies, `sampler2D` included, and leaves it alone where a material merged later sets the same uniform. On Android it also reaches the copies a node draws while it has `shaderModifiers` or `materialUniforms` of its own.
+
+### Fixed
+
+- iOS: a uniform update that arrives while a model is being replaced no longer writes to the freed materials of the old one.
+- Android: copies made from a material share the textures its `sampler2D` uniforms loaded instead of loading each image again.
+
+`materialOverrides` with a surface modifier on a PBR material needs a renderer that places custom surface modifiers before `pbr_surface` (virocore 75eee849, in the c2d44e1a pair CI builds). The prebuilt renderers in the repository are older: there PBR lighting still uses the material's own colour.
 
 ## v3.5.0-moyo.1
 

@@ -71,4 +71,33 @@ describe("Viro3DObject materialOverrides", () => {
       expect(fs.readFileSync(path.join(root, file), "utf-8")).not.toMatch(/#\s*define\s+(albedo|F0)\b/);
     }
   });
+
+  // The native half has no iOS unit-test target, so these read the source. Android's merge order
+  // is covered by UniformLayersTest.
+  it("holds no raw pointers to the materials and nodes of a model that can be replaced", () => {
+    const node = fs.readFileSync(path.resolve(__dirname, "../ios/ViroReact/Views/VRTNode.mm"), "utf-8");
+    expect(node).toContain("std::weak_ptr<VROMaterial> material;");
+    expect(node).toContain("std::owner_less<std::weak_ptr<VRONode>>");
+    expect(node).not.toMatch(/valueWithPointer|unordered_map<VRONode\s*\*/);
+  });
+
+  it("copies only the updated uniform to the merged copies, samplers included", () => {
+    const root = path.resolve(__dirname, "..");
+    const read = (file: string) => fs.readFileSync(path.join(root, file), "utf-8");
+
+    const manager = read("ios/ViroReact/Modules/VRTMaterialManager.mm");
+    expect(manager).toContain("[VRTNode updateUniform:uniformName ofMaterial:materialName source:vroMaterial];");
+    const node = read("ios/ViroReact/Views/VRTNode.mm");
+    for (const type of ["Floats", "Vec2s", "Vec3s", "Vec4s", "Mat4s", "Textures"]) {
+      expect(node).toContain(`VRTUpdateUniform(source.getShaderUniform${type}(), uniformName,`);
+    }
+
+    const android = "android/viro_bridge/src/main/java/com/viromedia/bridge/";
+    const merged = read(android + "component/node/VRTNode.java");
+    expect(merged).toContain("MaterialManager.setShaderUniform(merged.material, uniformName, uniformType, value);");
+    expect(merged).not.toContain("copyShaderUniforms(");
+    expect(read(android + "module/MaterialManager.java")).toContain(
+      "material.setShaderUniform(uniformName, (Texture) value);"
+    );
+  });
 });
