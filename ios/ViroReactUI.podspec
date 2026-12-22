@@ -21,7 +21,7 @@ Pod::Spec.new do |s|
   s.name                = 'ViroReactUI'
   s.version             = package['version']
   s.summary             = 'SwiftUI layer for ViroReact on visionOS'
-  s.source              = { :git => 'https://github.com/ReactVision/viro.git', :tag => "v#{s.version}" }
+  s.source              = { :git => 'https://github.com/mikevocalz/viro.git', :tag => "v#{s.version}" }
   s.homepage            = 'https://github.com/ReactVision/viro'
   s.license             = { :type => 'MIT', :file => '../LICENSE' }
   s.author              = 'ReactVision'

@@ -54,10 +54,10 @@ FOUNDATION_EXPORT NSString *VRTShaderModifierCode(NSString *entryPointName, NSSt
 
 @property (nonatomic, copy) NSMutableDictionary<NSString *, NSDictionary *> *materials;
 
-- (void)reloadMaterials;
 - (void)clearAllMaterials;
 - (std::shared_ptr<VROMaterial>)getMaterialByName:(NSString *)name;
 - (NSDictionary *)getVideoTexturesForMaterialName:(NSString *)name;
+- (std::shared_ptr<VROTexture>)videoTextureForMaterialName:(NSString *)name;
 - (BOOL)isVideoMaterial:(NSString *)materialName;
 - (void)addMaterialChangedListener:(NSString *)name listener:(id<VRTMaterialChangedDelegate>)listener;
 - (void)removeMaterialChangedListener:(NSString *)name listener:(id<VRTMaterialChangedDelegate>)listener;
@@ -70,12 +70,6 @@ FOUNDATION_EXPORT NSString *VRTShaderModifierCode(NSString *entryPointName, NSSt
 - (void)setTextureForMaterial:(std::shared_ptr<VROMaterial>)material
                       texture:(std::shared_ptr<VROTexture>)texture
                          name:(NSString *)materialPropertyName;
-
-@end
-
-@interface RCTBridge (VRTMaterialManager)
-
-- (VRTMaterialManager *)materialManager;
 
 @end
 

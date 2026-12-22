@@ -107,6 +107,16 @@ extern const int k2DPointsPerSpatialUnit;
 
 // Animation object
 @property (nonatomic) VRTNodeAnimation *nodeAnimation;
+
+// The ViroGameLoopUtils animation commands: switch or stop this node's clip
+// without a React render. Delay and duration are milliseconds; a negative
+// duration keeps the clip's own.
+- (void)playAnimationCommand:(NSString *)name
+                        loop:(BOOL)loop
+                       delay:(float)delay
+                    duration:(float)duration
+                     restart:(BOOL)restart;
+- (void)stopAnimationCommand:(BOOL)reset;
 // Animation definition
 @property (readwrite, nonatomic) NSDictionary *animation;
 @property (nonatomic, copy) RCTDirectEventBlock onAnimationStartViro;
@@ -157,6 +167,17 @@ extern const int k2DPointsPerSpatialUnit;
 
 // YES while shaderOverrides or materialOverrides names anything to merge.
 - (BOOL)hasMaterialMerges;
+
+// After a loaded model's `materials` change: merge them onto its meshes, or give the meshes their
+// own materials back when cleared, then apply the shader overrides again.
+- (void)reapplyModelMaterials;
+
+// Drop the meshes' saved materials before a model is replaced: they are keyed by node address.
+- (void)forgetModelMaterials;
+
+// Whether shaderOverrides reach the geometry of child nodes. A model's meshes are its children;
+// any other node's children are components of their own. NO unless a subclass says otherwise.
+- (BOOL)shaderOverridesReachChildren;
 
 // VROEventDelegateProtocol
 - (void) onHover:(int)source node:(std::shared_ptr<VRONode>)node isHovering:(bool)isHovering hoverLocation:(std::vector<float>)location;

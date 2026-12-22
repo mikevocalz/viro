@@ -93,11 +93,15 @@ no value is enforced.
 
 ## Premium components
 
-Import from `@reactvision/react-viro`. On ViroCore they render with Viro
-primitives (ViroFlexView, ViroText, ViroImage, Viro3DObject); inside
-`ViroSpecsScene` both compilers read their props by name and emit the node
-kinds in `docs/specs-manifest.md#premium-components`. The Lens host draws the
-visuals from `theme.tokens`.
+Import the premium components from `@reactvision/react-viro`. When Viro renders
+them, a root `SpatialPanel` uses one movable, resizable `ViroUICard`. Nested
+panels use `ViroUIPanel`. Buttons, text, images and lists use `ViroUIButton`,
+`ViroUIText`, `ViroUIImage` and `ViroUIScrollView`. The model stays a 3D object.
+
+For a Snap Lens, both compilers read the premium components by name and emit
+the node kinds in `docs/specs-manifest.md#premium-components`. The Lens host
+draws them with Snap UI Kit, the interaction kit and `theme.tokens`. Use the
+premium names for portable scenes. Direct ViroUI JSX is specific to Viro.
 
 | Component | Props | Notes |
 | --- | --- | --- |
@@ -105,7 +109,7 @@ visuals from `theme.tokens`.
 | `PanelText` | `text`, `role?` (`title`/`body`/`label`), `tone?` (`default`/`muted`), `maxLines?`, `width?`, `height?`, `animation?` | `fontSize` is computed from the role's angle at the node's distance, rounded up to 0.1 pt, so it never triggers `VS3018`. `maxLines` defaults to 4 for body, 2 otherwise. |
 | `PanelButton` | `label` (required, `VS3022`), `state?`, `errorMessage?`, `onPress?`, `onHover?`, `width?`, `height?`, children | Seven visual states: the app sets idle, selected, disabled, loading and error; the host adds hover and pressed. Every PanelButton compiles to an interaction that declares `hover`, with or without `onHover`, because the Lens host only receives hover phases for nodes that declare them. Press commits on release inside the target; release outside cancels. Default size fits the label at `type.label` plus `space.sm` and `space.md` padding; the host re-measures. The host draws the label `depth.hover` plus 0.2 cm in front of the button; children (a card's PanelImage) go at least 1 cm forward so a hovered backing never covers them. |
 | `PanelImage` | `source`, `width?`, `height?`, `label?` | `radius.card` corners, capped at a quarter of the shorter side. Missing asset: `color.placeholder` box at these extents, `VS5003`, accessible name `{label}, didn't load`. |
-| `SpatialScrollView` | `width`, `height`, `itemHeight` (all m, required, `VS3022`), `initialIndex?` | Compiles to a `group` with `scroll`, the path a ViroNode with `specsScroll` takes. Place children around the viewport center at the node origin; the compiler moves them into the scroll content and sizes `contentHeight` to whole rows. The host scrolls with UI Kit ScrollWindow, clips at the viewport edge, settles drags on `itemHeight` rows, starts `initialIndex` rows down and keeps the position for the `viroTag` across updates and, per route, across navigation. On ViroCore it renders children without scrolling. |
+| `SpatialScrollView` | `width`, `height`, `itemHeight` (all m, required, `VS3022`), `initialIndex?` | Compiles to a `group` with `scroll`, the path a ViroNode with `specsScroll` takes. Place children around the viewport center at the node origin; the compiler moves them into the scroll content and sizes `contentHeight` to whole rows. The host scrolls with UI Kit ScrollWindow, clips at the viewport edge, settles drags on `itemHeight` rows, starts `initialIndex` rows down and keeps the position for the `viroTag` across updates and, per route, across navigation. On ViroCore, ViroUIScrollView starts at the requested row and scrolls all columns together. |
 | `ModelViewer` | `source`, `type` (`GLB`/`GLTF`/`OBJ`), `autoRotate?`, `resettable?`, `onClick?`, `onHover?`, `onDrag?`, `label?` | Load shows a progress ring at the model's origin; error shows the placeholder and `error.asset`; drag is held inside the comfort band; the host's Reset model button (`resettable`, default on; set it off when the scene has its own) returns the authored transform in `motion.base`. `autoRotate` turns 18 degrees a second, paused while held, off under reduced motion. |
 
 All share `viroTag`, `position`, `rotation`, `scale`, `visible`, `opacity`

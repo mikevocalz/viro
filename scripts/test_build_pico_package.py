@@ -39,6 +39,8 @@ def aar(name, renderer=False):
     }
     if renderer:
         files["jni/arm64-v8a/libviro_renderer.so"] = b"synthetic native library; no ELF test here"
+        # The renderer packs ARCore's C API for the ABIs it is built for.
+        files["jni/arm64-v8a/libarcore_sdk_c.so"] = b"synthetic ARCore C API"
     return zip_bytes(files)
 
 
@@ -96,6 +98,67 @@ class IntegrityTests(unittest.TestCase):
         self.assertEqual(result["renderer"]["sourceCommit"], CORE_SHA)
         self.assertEqual(result["bridge"]["sourceCommit"], BRIDGE_SHA)
 
+    def test_native_package_checks_apple_payloads_against_both_source_pins(self):
+        for path in pico.APPLE_FILES:
+            self.files[path] = path.encode()
+        apple = pico.apple_metadata(self.files.__getitem__, BRIDGE_SHA, CORE_SHA)
+        self.files[pico.APPLE] = pico.json_bytes(apple)
+        write_tar(self.archive, self.files)
+        pico.verify_package(self.archive, expected_apple=apple)
+        self.files[pico.APPLE_FILES[0]] = b"stale renderer"
+        write_tar(self.archive, self.files)
+        with self.assertRaisesRegex(ValueError, "Apple payload differs"):
+            pico.verify_package(self.archive, expected_apple=apple)
+        del self.files[pico.APPLE_FILES[0]]
+        write_tar(self.archive, self.files)
+        with self.assertRaisesRegex(ValueError, "exactly one regular file"):
+            pico.verify_package(self.archive, expected_apple=apple)
+
+    def test_apple_job_rejects_different_git_revisions_before_copying(self):
+        write_tar(self.archive, self.files)
+        for bridge, core in [(CORE_SHA, CORE_SHA), (BRIDGE_SHA, BRIDGE_SHA)]:
+            with self.assertRaisesRegex(ValueError, "sources differ"):
+                pico.stage_android(Path(self.temp.name), self.archive, bridge, core)
+
+    def test_only_android_outputs_are_copied_from_the_android_job(self):
+        root = Path(self.temp.name)
+        for path in [pico.RENDERER, pico.BRIDGE, pico.COMPATIBILITY, pico.APPLE]:
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / pico.COMPATIBILITY).write_bytes(self.files[pico.COMPATIBILITY])
+        self.files[pico.LEGACY_PROVENANCE] = b"{}"
+        self.files[pico.APPLE] = b"old"
+        (root / pico.APPLE).write_bytes(b"new")
+        write_tar(self.archive, self.files)
+        pico.stage_android(root, self.archive, BRIDGE_SHA, CORE_SHA)
+        self.assertEqual((root / pico.APPLE).read_bytes(), b"new")
+        pico.verify_contents(lambda path: (root / path).read_bytes() if path != "package.json" else self.files[path])
+
+    def test_native_pack_verifies_real_npm_layout(self):
+        root = Path(self.temp.name) / "viro"
+        for path in [pico.RENDERER, pico.BRIDGE, pico.COMPATIBILITY, *pico.APPLE_FILES]:
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / pico.COMPATIBILITY).write_bytes(self.files[pico.COMPATIBILITY])
+        (root / "package.json").write_bytes(self.files["package.json"])
+        for path in pico.APPLE_FILES:
+            (root / path).write_bytes(path.encode())
+        self.files[pico.LEGACY_PROVENANCE] = b"{}"
+        write_tar(self.archive, self.files)
+        output = root.parent / "out"
+        real_run = pico.run
+
+        def run(args, cwd, capture=False):
+            if args[0] == "git":
+                return BRIDGE_SHA if cwd == root else CORE_SHA
+            # Exercise npm 12 keyed output even on CI runners with npm 11.
+            entries = pico.packed_entries(real_run(args, cwd, capture))
+            return json.dumps({"@reactvision/react-viro": entries[0]})
+
+        with mock.patch.object(pico, "run", side_effect=run):
+            pico.pack_native(root, self.archive, CORE_SHA, output)
+        manifest = json.loads((output / "ios-build.json").read_text())
+        self.assertEqual(manifest["virocoreCommit"], CORE_SHA)
+        pico.verify_package(next(output.glob("*.tgz")), expected_apple=manifest)
+
     def test_missing_artifact_or_manifest_rejected(self):
         for path in (pico.RENDERER, pico.BRIDGE, pico.MANIFEST):
             with self.subTest(path=path):
@@ -143,6 +206,11 @@ class IntegrityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Compatibility JAR changed"):
             self.verify()
 
+    def test_npm_pack_json_shapes_from_npm_11_and_12(self):
+        entry = {"filename": "viro-1.0.0.tgz"}
+        self.assertEqual(pico.packed_entries(json.dumps([entry])), [entry])
+        self.assertEqual(pico.packed_entries(json.dumps({"viro": entry})), [entry])
+
     def test_bridge_must_record_this_renderer(self):
         self.update_manifest(lambda m: m["bridge"].update(builtAgainstRendererSha256="0" * 64))
         with self.assertRaisesRegex(ValueError, "against this renderer"):
@@ -167,20 +235,32 @@ class IntegrityTests(unittest.TestCase):
                 pico.check_renderer_metadata({**valid, **changes}, CORE_SHA, data)
 
     @unittest.skipUnless(shutil.which("npm"), "npm is needed for the actual packlist check")
-    def test_real_npm_pack_includes_manifest_and_both_aars(self):
+    def test_real_npm_pack_includes_pair_and_renderer_runtime_dependencies(self):
         root = Path(self.temp.name) / "npm-fixture"
         root.mkdir()
         package = json.loads(self.files["package.json"])
         package["files"] = json.loads((pico.ROOT / "package.json").read_text())["files"]
         self.files["package.json"] = pico.json_bytes(package)
+        shim = "android/viro_renderer/build.gradle"
+        self.files[shim] = (pico.ROOT / shim).read_bytes()
         for relative, data in self.files.items():
             path = root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
         result = subprocess.run(["npm", "pack", "--ignore-scripts", "--json"], cwd=root,
                                 text=True, capture_output=True, check=True)
-        packed = json.loads(result.stdout)[0]["filename"]
+        packed = pico.packed_entries(result.stdout)[0]["filename"]
         pico.verify_package(root / packed)
+        with tarfile.open(root / packed, "r:gz") as archive:
+            packed_shim = archive.extractfile("package/" + shim).read().decode("utf-8")
+        runtime_dependencies = {
+            line.strip() for line in packed_shim.splitlines()
+            if line.strip().startswith("implementation 'androidx.media3:")
+        }
+        self.assertEqual(runtime_dependencies, {
+            f"implementation 'androidx.media3:media3-{name}:1.11.1'"
+            for name in ("exoplayer", "exoplayer-dash", "exoplayer-hls", "exoplayer-smoothstreaming")
+        })
 
 
 class BuildFlowTests(unittest.TestCase):
@@ -189,7 +269,7 @@ class BuildFlowTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        base = Path(self.temp.name)
+        base = Path(self.temp.name).resolve()
         self.root, self.core, self.out = base / "viro", base / "virocore", base / "output"
         self.files = fixture_files()
         for relative, data in self.files.items():
@@ -200,6 +280,15 @@ class BuildFlowTests(unittest.TestCase):
         self.write(self.root / "node_modules/.bin/react-native", b"placeholder CLI")
         self.write(self.root / "android/gradlew", b"placeholder Gradle")
         self.write(self.core / "scripts/build-pico-aar.sh", b"placeholder renderer build")
+        self.write(self.core / "android/viroreact/build.gradle",
+                   b"    implementation 'com.google.ar:core:1.51.0'\n")
+        self.write(self.root / pico.ARCORE_CLIENT, pico.json_bytes({"artifact": "core-1.51.0.aar"}))
+        self.old_client = b"placeholder ARCore client"
+        self.write(self.root / "android/arcore_client/core-1.51.0.aar", self.old_client)
+        self.write(self.root / pico.ARCORE_CLIENT_GRADLE, b"original ARCore client config")
+        self.write(self.root / pico.ARCORE_BRIDGE_GRADLE, b"original bridge Gradle config")
+        self.new_client = aar("NewARCoreClient")
+        self.bad_client_hash = False
         self.new_renderer = aar("NewRenderer", True)
         self.new_bridge = aar("NewBridge")
         self.fail_bridge = False
@@ -214,7 +303,18 @@ class BuildFlowTests(unittest.TestCase):
     def fake_run(self, args, cwd, capture=False):
         args = list(map(str, args))
         self.seen.append(args)
-        if args[0] == "bash":
+        if len(args) == 3 and args[1].endswith("/scripts/vendor-arcore-client.py"):
+            self.assertEqual(args[2], "1.57.0")
+            (self.root / "android/arcore_client/core-1.51.0.aar").unlink()
+            self.write(self.root / "android/arcore_client/core-1.57.0.aar", self.new_client)
+            self.write(self.root / pico.ARCORE_CLIENT, pico.json_bytes({
+                "artifact": "core-1.57.0.aar",
+                "sha256": ("0" * 64 if self.bad_client_hash else pico.sha256(self.new_client)),
+            }))
+            self.write(self.root / pico.ARCORE_CLIENT_GRADLE,
+                       b"""artifacts.add("default", file('core-1.57.0.aar'))""")
+            self.write(self.root / pico.ARCORE_BRIDGE_GRADLE, b"compileOnly 'com.google.ar:core:1.57.0'")
+        elif args[0] == "bash":
             target = Path(args[args.index("--out") + 1])
             self.write(target / "viro_renderer-release.aar", self.new_renderer)
             self.write(target / "viro_renderer-release.json", pico.json_bytes({
@@ -245,18 +345,22 @@ class BuildFlowTests(unittest.TestCase):
             target = Path(args[args.index("--pack-destination") + 1]) / "test-viro-1.0.0.tgz"
             paths = ("package.json", pico.MANIFEST, pico.RENDERER, pico.BRIDGE, pico.COMPATIBILITY)
             files = {p: (self.root / p).read_bytes() for p in paths if not (self.omit_manifest and p == pico.MANIFEST)}
+            client = self.root / "android/arcore_client/core-1.57.0.aar"
+            if client.exists():
+                files[pico.ARCORE_CLIENT] = (self.root / pico.ARCORE_CLIENT).read_bytes()
+                files["android/arcore_client/core-1.57.0.aar"] = client.read_bytes()
             write_tar(target, files)
             return json.dumps([{"filename": target.name}])
         else:
             self.fail(f"Unexpected subprocess: {args}")
 
-    def build(self, pin=CORE_SHA):
+    def build(self, pin=CORE_SHA, sync=False):
         def commit(root):
             return CORE_SHA if root == self.core else BRIDGE_SHA
         with mock.patch.object(pico, "clean_commit", side_effect=commit), \
              mock.patch.object(pico, "run", side_effect=self.fake_run), \
              mock.patch.object(pico.shutil, "which", return_value="/test/node"):
-            return pico.build_package(self.root, self.core, pin, self.out)
+            return pico.build_package(self.root, self.core, pin, self.out, sync_arcore_client=sync)
 
     def test_build_stages_matched_pair_and_verified_output(self):
         artifact = self.build()
@@ -273,6 +377,91 @@ class BuildFlowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "HEAD does not match"):
             self.build("c" * 40)
         self.assertEqual(self.seen, [])
+
+    def test_arcore_client_must_match_renderer_arcore(self):
+        self.write(self.core / "android/viroreact/build.gradle",
+                   b"    implementation 'com.google.ar:core:1.57.0'\n")
+        with self.assertRaisesRegex(ValueError, "ARCore client 1.51.0 does not match the renderer's ARCore 1.57.0"):
+            self.build()
+        self.assertEqual(self.seen, [])
+
+    def test_manifest_records_paired_arcore_version(self):
+        manifest = pico.verify_package(self.build())
+        self.assertEqual(manifest["build"]["arcoreVersion"], "1.51.0")
+
+    def set_new_renderer_arcore(self):
+        self.write(self.core / "android/viroreact/build.gradle",
+                   b"    implementation 'com.google.ar:core:1.57.0'\n")
+
+    def assert_original_client_restored(self):
+        self.assertEqual((self.root / "android/arcore_client/core-1.51.0.aar").read_bytes(),
+                         self.old_client)
+        self.assertFalse((self.root / "android/arcore_client/core-1.57.0.aar").exists())
+        self.assertEqual(json.loads((self.root / pico.ARCORE_CLIENT).read_text())["artifact"],
+                         "core-1.51.0.aar")
+        self.assertEqual((self.root / pico.ARCORE_CLIENT_GRADLE).read_bytes(),
+                         b"original ARCore client config")
+        self.assertEqual((self.root / pico.ARCORE_BRIDGE_GRADLE).read_bytes(),
+                         b"original bridge Gradle config")
+
+    def test_sync_packages_exact_renderer_client_and_records_integrity(self):
+        self.set_new_renderer_arcore()
+        artifact = self.build(sync=True)
+        manifest = pico.verify_package(artifact)
+        self.assertEqual(manifest["build"]["arcoreVersion"], "1.57.0")
+        self.assertEqual(manifest["arcoreClient"], {
+            "path": "android/arcore_client/core-1.57.0.aar",
+            "sha256": pico.sha256(self.new_client),
+        })
+        self.assertIn("vendor-arcore-client.py", self.seen[0][1])
+        self.assertFalse((self.root / "android/arcore_client/core-1.51.0.aar").exists())
+
+    def test_sync_hash_mismatch_stops_before_renderer_and_restores_client(self):
+        self.set_new_renderer_arcore()
+        self.bad_client_hash = True
+        with self.assertRaisesRegex(ValueError, "Vendored ARCore client SHA-256 mismatch"):
+            self.build(sync=True)
+        self.assertEqual(len(self.seen), 1)
+        self.assert_original_client_restored()
+        self.assert_original_pair_restored()
+
+    def test_sync_bridge_failure_restores_client_and_original_pair(self):
+        self.set_new_renderer_arcore()
+        self.fail_bridge = True
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.build(sync=True)
+        self.assert_original_client_restored()
+        self.assert_original_pair_restored()
+
+    def test_arcore_split_keeps_c_api_for_abis_the_renderer_lacks(self):
+        renderer = aar("Renderer", renderer=True)
+        client = zip_bytes({
+            "jni/arm64-v8a/libarcore_sdk_jni.so": b"jni",
+            "jni/x86_64/libarcore_sdk_jni.so": b"jni",
+            "jni/x86_64/libarcore_sdk_c.so": b"Google's copy for an ABI the renderer does not pack",
+        })
+        pico.check_arcore_split(renderer, client)
+
+    def test_arcore_split_rejects_jni_without_c_api(self):
+        renderer = aar("Renderer", renderer=True)
+        client = zip_bytes({
+            "jni/arm64-v8a/libarcore_sdk_jni.so": b"jni",
+            "jni/x86_64/libarcore_sdk_jni.so": b"jni with nothing to load",
+        })
+        with self.assertRaisesRegex(ValueError, r"no libarcore_sdk_c.so for \['x86_64'\]"):
+            pico.check_arcore_split(renderer, client)
+
+    def test_sync_rejects_client_that_duplicates_renderer_c_api(self):
+        self.set_new_renderer_arcore()
+        self.new_client = zip_bytes({
+            "AndroidManifest.xml": b"manifest",
+            "classes.jar": zip_bytes({"com/google/ar/core/Session.class": b"fixture"}),
+            "jni/arm64-v8a/libarcore_sdk_c.so": b"must be absent",
+        })
+        with self.assertRaisesRegex(ValueError, "duplicates the renderer C API"):
+            self.build(sync=True)
+        self.assert_original_client_restored()
+        self.assert_original_pair_restored()
 
     def assert_original_pair_restored(self):
         self.assertEqual((self.root / pico.RENDERER).read_bytes(), self.files[pico.RENDERER])

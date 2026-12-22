@@ -23,8 +23,9 @@ import {
   createMaterialFromRegistry,
   createOwnMaterial,
 } from "./viroMaterialRegistry";
-import { useViroAnimation, type ViroAnimationProp } from "./useViroAnimation";
-import { applyPhysicsBody, offsetImpulse, type ViroPhysicsBodyProp } from "./viroPhysicsBody";
+import { useViroAnimation, type ViroAnimationCommands, type ViroAnimationProp } from "./useViroAnimation";
+import { applyPhysicsBody, clearPhysicsBody, offsetImpulse, type ViroPhysicsBodyProp } from "./viroPhysicsBody";
+import { excerpt, warnOnce } from "./viroWarnOnce";
 import { registerCollisionBody } from "./viroCollisions";
 import { conjugateQuat, quatFromEulerDegrees, rotateByQuaternion } from "./viroMath";
 import {
@@ -44,6 +45,8 @@ import { addWebScrollHandler, supportsWebScroll, VIRO_SCROLL_ACTION } from "./vi
 const DEG2RAD = Math.PI / 180;
 
 const controllerDragListeners = new WeakMap<ViroSceneApi, Set<(to: Vec3, source: number) => void>>();
+// Scenes whose current press became a ReportOnly swipe past its slop, so its release is no click.
+const swipedScenes = new WeakSet<ViroSceneApi>();
 
 /** ViroController's onDrag: every node drag in the scene, as it is reported. */
 export function onControllerDrag(scene: ViroSceneApi, listener: (to: Vec3, source: number) => void): () => void {
@@ -96,11 +99,13 @@ export type ViroWebNodeHandle = {
   getMorphTargets(): Promise<{ targets: string[] }>;
   /** Applies position, rotation, scale, opacity and visible until the props next change them. */
   setNativeProps(nativeProps: Partial<ViroWebNodeProps>): void;
-};
+} & ViroAnimationCommands;
 
 type ViroFuseProp = (() => void) | ((source: number) => void) | { callback: (source: number) => void; timeToFuse?: number };
 
 export interface ViroWebNodeProps {
+  /** Viro3DObject only: apply the light and shadow bit masks to the loaded model's nodes, as native does. */
+  recursiveBitMasks?: boolean;
   position?: [number, number, number];
   rotation?: [number, number, number]; // degrees, Viro convention
   scale?: [number, number, number];
@@ -123,6 +128,8 @@ export interface ViroWebNodeProps {
   // included. The path a Studio `material_config` takes, and the only one that
   // reaches a loaded model — see the effect below.
   shaderOverrides?: string | string[];
+  /** Viro3DObject's `materials`, merged onto its meshes underneath the shader overrides. */
+  shaderOverrideBase?: string;
   /**
    * This node's renderer handle as it is created, and 0 as it goes.
    *
@@ -148,7 +155,7 @@ export interface ViroWebNodeProps {
   /** Called with the other body's viroTag, the contact point and its normal. */
   onCollision?: (viroTag: string, collidedPoint: ViroPosition, collidedNormal: ViroPosition) => void;
   /** "Gizmo" is native only; on the web it warns and does not drag. */
-  dragType?: "FixedDistance" | "FixedDistanceOrigin" | "FixedToWorld" | "FixedToPlane" | "Gizmo";
+  dragType?: "FixedDistance" | "FixedDistanceOrigin" | "FixedToWorld" | "FixedToPlane" | "Gizmo" | "ReportOnly";
   dragPlane?: DragPlane;
   /** The node's new world position while it is dragged. */
   onDrag?: (dragToPos: ViroPosition, source: number) => void;
@@ -184,6 +191,11 @@ export interface ViroWebNodeProps {
  * clicks go on to the nearest ancestor that takes them, and a press on a
  * clickable child drags the nearest ancestor with onDrag.
  */
+// viro-web-renderer 1.4.x has no setShaderOverrides; later builds do.
+type ShaderOverridesScene = ViroSceneApi & {
+  setShaderOverrides?: (node: ViroHandle, materials: ViroHandle[]) => boolean;
+};
+
 type NodeEntry = { parent: ViroHandle; props(): ViroWebNodeProps; startDrag(hit: number[]): void; endDrag(): void };
 const nodeEntries = new WeakMap<ViroSceneApi, Map<ViroHandle, NodeEntry>>();
 
@@ -405,7 +417,11 @@ export function useViroNode(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [geometryKey]);
 
-  // Transform + visibility props.
+  // Transform + visibility props. Checked before the destructuring, which
+  // throws on a value that is not iterable.
+  useTransformCheck(props.position, "position", props.viroTag);
+  useTransformCheck(props.rotation, "rotation", props.viroTag);
+  useTransformCheck(props.scale, "scale", props.viroTag);
   const [px, py, pz] = props.position ?? [0, 0, 0];
   const [rx, ry, rz] = props.rotation ?? [0, 0, 0];
   const [sx, sy, sz] = props.scale ?? [1, 1, 1];
@@ -445,6 +461,8 @@ export function useViroNode(
     scene.setNodeSelectable(node, selectable);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node, selectable]);
+  useTransformCheck(props.rotationPivot, "rotationPivot", props.viroTag);
+  useTransformCheck(props.scalePivot, "scalePivot", props.viroTag);
   useNodePivot(scene, node, props.rotationPivot, "rotation");
   useNodePivot(scene, node, props.scalePivot, "scale");
   const highAccuracy = !!(props.highAccuracyEvents ?? props.highAccuracyGaze);
@@ -468,6 +486,7 @@ export function useViroNode(
   // does, and let go with the velocity of its last ~80 ms, so it can be thrown.
   const bodyKeyRef = useRef("");
   const heldRef = useRef(false);
+  const viroTagOf = () => propsRef.current.viroTag;
   const startDrag = (hit: number[]) => {
     const p = propsRef.current;
     const view = cameraView(scene);
@@ -497,36 +516,51 @@ export function useViroNode(
       warnUnsupported(`dragType "${dragType}"`, "the web");
       return;
     }
+    const reportOnly = dragType === "ReportOnly";
     const body = p.physicsBody;
-    const thrown = !!body && body.enabled !== false && (body.type ?? "").toLowerCase() === "dynamic";
+    const thrown = !reportOnly && !!body && body.enabled !== false && (body.type ?? "").toLowerCase() === "dynamic";
     heldRef.current = thrown;
-    if (thrown) applyPhysicsBody(scene, node, { ...body, type: "Kinematic", instantVelocity: undefined }, bodyKeyRef.current);
+    if (thrown) applyPhysicsBody(scene, node, { ...body, type: "Kinematic", instantVelocity: undefined }, bodyKeyRef.current, viroTagOf);
     const samples: { t: number; p: Vec3 }[] = [{ t: performance.now(), p: nodeStart }];
     let pointer = screenPointOf(view, grab);
     let notified = nodeStart;
     let frame = 0;
+    // The throw's samples come from pointer moves as well as frames, dated by the
+    // event's own time: a slow page (a headless render can draw under 10 frames a
+    // second) handles a release a frame after the last move, which read by the
+    // clock would be a pointer held still before it let go.
+    const sample = (t = performance.now()): Vec3 | null => {
+      const to = pointer && follow(rayAt(view, pointer.x, pointer.y));
+      if (!to) return null;
+      samples.push({ t, p: to });
+      if (samples.length > 24) samples.shift();
+      return to;
+    };
     const step = () => {
       frame = requestAnimationFrame(step);
-      if (!pointer) return;
-      const to = follow(rayAt(view, pointer.x, pointer.y));
+      const to = sample();
       if (!to) return;
       // Each frame, since the parent may itself be moving; before the parent is
       // drawn, or on a renderer that cannot read it, its authored props stand in.
-      const local = (drawnParentSpace(scene, parent) ?? authored)(to);
-      scene.setNodePosition(node, local[0], local[1], local[2]);
-      samples.push({ t: performance.now(), p: to });
-      if (samples.length > 12) samples.shift();
-      // Native's ON_DRAG_DISTANCE_THRESHOLD.
-      if (Math.hypot(...sub(to, notified)) < 0.01) return;
+      if (reportOnly) {
+        // Native's ON_SWIPE_SLOP_RADIANS, of the grab's distance from the camera.
+        if (Math.hypot(...sub(to, nodeStart)) > 0.02 * len) swipedScenes.add(scene);
+      } else {
+        const local = (drawnParentSpace(scene, parent) ?? authored)(to);
+        scene.setNodePosition(node, local[0], local[1], local[2]);
+      }
+      // Native's ON_DRAG_DISTANCE_THRESHOLD, and ON_REPORT_DISTANCE_THRESHOLD for ReportOnly.
+      if (Math.hypot(...sub(to, notified)) < (reportOnly ? 0.002 : 0.01)) return;
       notified = to;
       propsRef.current.onDrag?.(to, 0);
       controllerDragListeners.get(scene)?.forEach((listener) => listener(to, 0));
     };
     const onMove = (e: PointerEvent) => {
       pointer = { x: e.clientX, y: e.clientY };
+      sample(e.timeStamp);
     };
-    const onUp = () => end();
-    const end = (release = true) => {
+    const onUp = (e: PointerEvent) => end(true, e.timeStamp);
+    const end = (release = true, at = performance.now()) => {
       cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", onMove, true);
       window.removeEventListener("pointerup", onUp, true);
@@ -535,11 +569,14 @@ export function useViroNode(
       heldRef.current = false;
       if (!release) return;
       // Measured to the release, not the last move: a pointer held still fires none.
-      const last = samples[samples.length - 1]!;
-      samples.push({ t: performance.now(), p: last.p });
+      // Frames drawn after the release happened are dropped.
+      const held = samples.filter((s) => s.t <= at);
+      samples.length = 0;
+      samples.push(...(held.length ? held : [{ t: at, p: nodeStart }]));
+      if (!sample(at)) samples.push({ t: at, p: samples[samples.length - 1]!.p });
       const now = propsRef.current.physicsBody;
       if (thrown && now && shownRef.current === true) {
-        applyPhysicsBody(scene, node, { ...now, instantVelocity: undefined }, bodyKeyRef.current);
+        applyPhysicsBody(scene, node, { ...now, instantVelocity: undefined }, bodyKeyRef.current, viroTagOf);
         scene.setPhysicsVelocity(node, releaseVelocity(samples), false);
       }
     };
@@ -579,6 +616,7 @@ export function useViroNode(
     renderer.setNodeEventHandlers(node, {
       onClick: (clickState, source, position) => {
         if (clickState === ViroClickState.ClickDown) {
+          swipedScenes.delete(scene);
           nearestNode(scene, node, (p) => !!p.onDrag)?.startDrag(position);
         } else if (clickState === ViroClickState.ClickUp) {
           // A release has already ended the drag; this is for a press a second
@@ -586,6 +624,8 @@ export function useViroNode(
           nearestNode(scene, node, (p) => !!p.onDrag)?.endDrag();
         }
         const p = nearestNode(scene, node, (q) => !!(q.onClick || q.onClickState))?.props();
+        // As native: a press that became a ReportOnly swipe is no click.
+        if (clickState === ViroClickState.Clicked && swipedScenes.has(scene)) return;
         p?.onClickState?.(clickState, position as ViroPosition, source);
         if (clickState === ViroClickState.Clicked) {
           p?.onClick?.(position as ViroPosition, source);
@@ -700,22 +740,47 @@ export function useViroNode(
   // which viroNodeFactory sends as `shaderOverrides`, only ever reaches a model
   // through here.
   //
-  // Gated on `contentReady` so a model is merged after it loads rather than
-  // against an empty subtree.
+  // Runs after the two effects above, and again whenever they put new materials
+  // on the geometry, since the merge is made from what the meshes draw at the
+  // time. Gated on `contentReady` so a model is merged after it loads rather
+  // than against an empty subtree.
   const overrideKey = Array.isArray(props.shaderOverrides)
     ? props.shaderOverrides.join(",")
     : props.shaderOverrides ?? "";
+  const overrideBase = props.shaderOverrideBase ?? "";
+  const overridesSetRef = useRef(false);
+  const fallbackKeyRef = useRef("");
   useEffect(() => {
-    if (!overrideKey || !contentReady) return;
-    // Each name re-merges from the materials the node drew before any override
-    // and replaces them, so with several the last one wins, as on native. The
-    // model keeps whatever the material does not set.
-    for (const name of overrideKey.split(",")) {
+    if (!contentReady) return;
+    const names = overrideKey ? overrideKey.split(",") : [];
+    if (!overrideBase && !names.length && !overridesSetRef.current) return;
+    // With several overrides the last registered one wins, as on native.
+    let override = 0;
+    for (let i = names.length - 1; i >= 0 && !override; i--) {
+      if (names[i]) override = createMaterialFromRegistry(scene, names[i]);
+    }
+    const base = overrideBase ? createMaterialFromRegistry(scene, overrideBase) : 0;
+    const handles = [base, override].filter(Boolean);
+    // Renderers before setShaderOverrides have no method to call (the wasm ships with its
+    // wrapper), and their types do not declare it, so it is read as optional.
+    const setShaderOverrides = (scene as ShaderOverridesScene).setShaderOverrides;
+    if (typeof setShaderOverrides === "function" && setShaderOverrides.call(scene, node, handles)) {
+      overridesSetRef.current = handles.length > 0;
+      return;
+    }
+    // A renderer build without setShaderOverrides: each call re-merges from the
+    // materials the node drew before its first override, and none can be undone,
+    // so it runs only when the names change, or new materials would get the old
+    // ones merged back over them.
+    const fallbackKey = `${node}|${overrideBase}|${overrideKey}`;
+    if (fallbackKey === fallbackKeyRef.current) return;
+    fallbackKeyRef.current = fallbackKey;
+    for (const name of [overrideBase, ...names].filter(Boolean)) {
       const material = createMaterialFromRegistry(scene, name);
       if (material) scene.applyShaderOverride(node, material);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node, overrideKey, contentReady]);
+  }, [node, overrideKey, overrideBase, contentReady, materialsKey, geometryKey, arShadowReceiver]);
 
   // Rendering order, light masks and billboarding. All four are native node
   // props that had no web path at all: a scene lighting one object with one
@@ -723,18 +788,20 @@ export function useViroNode(
   const renderingOrder = props.renderingOrder;
   const lightReceivingBitMask = props.lightReceivingBitMask;
   const shadowCastingBitMask = props.shadowCastingBitMask;
+  const recursiveMasks = props.recursiveBitMasks === true;
   useEffect(() => {
     if (renderingOrder !== undefined) scene.setNodeRenderingOrder(node, renderingOrder);
-    // Recursive: a loaded model's geometry is on child nodes, so a mask set on
-    // the handle alone would miss everything that actually draws.
+    // The node only, as native: a parent's mask does not reach its children. A loaded
+    // model's geometry is on child nodes, so a Viro3DObject applies its masks to them,
+    // again once the model has loaded (contentReady).
     if (lightReceivingBitMask !== undefined) {
-      scene.setNodeLightReceivingBitMask(node, lightReceivingBitMask, true);
+      scene.setNodeLightReceivingBitMask(node, lightReceivingBitMask, recursiveMasks);
     }
     if (shadowCastingBitMask !== undefined) {
-      scene.setNodeShadowCastingBitMask(node, shadowCastingBitMask, true);
+      scene.setNodeShadowCastingBitMask(node, shadowCastingBitMask, recursiveMasks);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node, renderingOrder, lightReceivingBitMask, shadowCastingBitMask]);
+  }, [node, renderingOrder, lightReceivingBitMask, shadowCastingBitMask, recursiveMasks, contentReady]);
 
   const behaviorsKey = Array.isArray(props.transformBehaviors)
     ? props.transformBehaviors.join(",")
@@ -780,7 +847,7 @@ export function useViroNode(
   useEffect(() => {
     if (!propsRef.current.physicsBody) launchedRef.current = "";
     if (!propsRef.current.physicsBody || shown !== true) {
-      scene.clearPhysicsBody(node);
+      clearPhysicsBody(scene, node);
       return;
     }
     const registration = registerCollisionBody(
@@ -799,9 +866,10 @@ export function useViroNode(
       node,
       heldRef.current ? { ...body, type: "Kinematic", instantVelocity: undefined } : body,
       registration.key,
+      viroTagOf,
     );
     return () => {
-      scene.clearPhysicsBody(node);
+      clearPhysicsBody(scene, node);
       registration.unregister();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -827,6 +895,9 @@ export function useViroNode(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node, wantsTransform]);
 
+  // Set by useViroAnimation below, which stays last so its effects run after the
+  // transform props are applied.
+  const animationCommandsRef = useRef<ViroAnimationCommands | null>(null);
   const vec = (v: number[] | undefined): Vec3 => [v?.[0] ?? 0, v?.[1] ?? 0, v?.[2] ?? 0];
   useImperativeHandle(
     props.ref,
@@ -849,6 +920,8 @@ export function useViroNode(
         return { boundingBox };
       },
       getMorphTargets: async () => ({ targets: scene.getMorphTargetKeys(node) }),
+      playAnimation: (name, options) => animationCommandsRef.current?.playAnimation(name, options),
+      stopAnimation: (options) => animationCommandsRef.current?.stopAnimation(options),
       setNativeProps: (nativeProps) => {
         const { position: p, rotation: r, scale: sc, opacity: o, visible: v, ...rest } = nativeProps;
         if (p) scene.setNodePosition(node, p[0], p[1], p[2]);
@@ -873,8 +946,9 @@ export function useViroNode(
     [node],
   );
 
-  // Animation (declarative ViroAnimation or model animation).
-  useViroAnimation(
+  // Animation (declarative ViroAnimation or model animation), from the prop or
+  // from ViroGameLoopUtils through the ref above.
+  animationCommandsRef.current = useViroAnimation(
     node,
     props.animation,
     { position: [px, py, pz], rotation: [rx, ry, rz], scale: [sx, sy, sz], opacity },
@@ -883,6 +957,21 @@ export function useViroNode(
   );
 
   return node;
+}
+
+// Once per prop name: the hook does not know which component it serves.
+function useTransformCheck(value: unknown, prop: string, viroTag: string | undefined): void {
+  const checkedRef = useRef<unknown>(undefined);
+  if (value === checkedRef.current) return;
+  checkedRef.current = value;
+  if (value == null) return;
+  if (Array.isArray(value) && value.length === 3 && value.every((c) => typeof c === "number" && Number.isFinite(c))) return;
+  warnOnce(
+    `transform ${prop}`,
+    `${prop} must be an array of 3 finite numbers, [x, y, z]; got ${excerpt(value)}` +
+      (viroTag ? ` on the node with viroTag "${viroTag}"` : "") +
+      ".",
+  );
 }
 
 // A missing pivot is [0,0,0], which is the engine's default, so nothing is sent

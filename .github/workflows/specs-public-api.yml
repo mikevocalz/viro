@@ -71,8 +71,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
@@ -105,8 +105,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
@@ -118,7 +118,7 @@ jobs:
           npm pack --pack-destination "$RUNNER_TEMP/viro-pack"
           ls -l "$RUNNER_TEMP/viro-pack"
       - name: Check out @viro-external/specs
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: mikevocalz/viro-external
           ref: main
@@ -146,8 +146,8 @@ jobs:
       run:
         working-directory: web-harness/specs-preview
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
@@ -162,7 +162,7 @@ jobs:
         run: npm test
       - name: Build Storybook
         run: npm run build-storybook
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: specs-preview-storybook
           path: web-harness/specs-preview/storybook-static/
@@ -170,7 +170,7 @@ jobs:
         run: node scripts/screenshot.mjs
       - name: Storybook story screenshots (installed Chrome)
         run: node scripts/storybook-screenshots.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: specs-preview-screenshots

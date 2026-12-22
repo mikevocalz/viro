@@ -25,6 +25,8 @@
 
 package com.viromedia.bridge.component;
 
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.Surface;
 
@@ -79,6 +81,14 @@ public class VRTExternalVideo extends VRTComponent {
             "com.oney.WebRTCModule.ExternalVideoSurfaces";
 
     private ExternalSurfaceTexture mTexture = null;
+    // Source props and teardown belong to the UI thread. The renderer only
+    // queues a readiness notification and never touches the producer directly.
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private final ExternalVideoOffers<Surface> mOffers = new ExternalVideoOffers<>(
+            task -> MAIN.post(task),
+            () -> mTexture == null ? null : mTexture.getSurface(),
+            this::offerToProducer);
+
     private Material mBoundMaterial = null;
     private String mMaterialName = null;
     private String mSourceKey = null;
@@ -127,7 +137,7 @@ public class VRTExternalVideo extends VRTComponent {
         }
         revokeFromProducer();
         mSourceKey = sourceKey;
-        offerToProducer();
+        mOffers.offerCurrent();
     }
 
     public void setSourceClass(String sourceClass) {
@@ -140,7 +150,7 @@ public class VRTExternalVideo extends VRTComponent {
         // live renderer remains attached to the old producer forever.
         revokeFromProducer();
         mSourceClass = next;
-        offerToProducer();
+        mOffers.offerCurrent();
     }
 
     /** Producer pixel size. Recreates the texture if it already exists. */
@@ -150,10 +160,10 @@ public class VRTExternalVideo extends VRTComponent {
         mPxHeight = height;
         if (mTexture != null && mViroContext != null) {
             revokeFromProducer();
+            unbindMaterial();
             mTexture.dispose();
             mTexture = null;
             createTexture();
-            bindToMaterial();
         }
     }
 
@@ -165,33 +175,26 @@ public class VRTExternalVideo extends VRTComponent {
         if (mViroContext == null || mTexture != null) return;
 
         mTexture = new ExternalSurfaceTexture(mViroContext, mPxWidth, mPxHeight,
-                new ExternalSurfaceTexture.SurfaceListener() {
-                    @Override
-                    public void onSurfaceReady(Surface surface) {
-                        // Rendering thread — hop nothing: the producer offer is a
-                        // static-map put, and the ready event goes through RN's
-                        // own thread-safe emitter.
-                        offerToProducer();
-                        ViroEventEmitter.emit(mReactContext, getId(),
-                                ViroEvents.ON_CAMERA_READY, null);
-                    }
-                });
+                mOffers::onSurfaceReady);
 
         bindToMaterial();
-        offerToProducer(); // covers the listener-already-fired race via getSurface()
     }
 
     private void bindToMaterial() {
         if (mMaterialName == null || mTexture == null) return;
 
         MaterialManager materialManager =
-                ((ReactContext) getContext()).getNativeModule(MaterialManager.class);
-        if (materialManager == null) return;
+                mReactContext.getNativeModule(MaterialManager.class);
+        if (materialManager == null) {
+            emitError("Material manager unavailable");
+            return;
+        }
 
         Material material = materialManager.getMaterial(mMaterialName);
         if (material != null) {
             mBoundMaterial = material;
             material.setDiffuseTexture(mTexture);
+            mOffers.offerCurrent();
         } else {
             emitError("Material '" + mMaterialName + "' not found");
         }
@@ -208,11 +211,8 @@ public class VRTExternalVideo extends VRTComponent {
         }
     }
 
-    private void offerToProducer() {
-        if (mSourceKey == null || mTexture == null) return;
-        Surface surface = mTexture.getSurface();
-        if (surface == null) return; // listener will re-offer once ready
-
+    private boolean offerToProducer(Surface surface) {
+        if (mSourceKey == null || mBoundMaterial == null || !surface.isValid()) return false;
         try {
             Class<?> cls = Class.forName(mSourceClass);
             try {
@@ -228,6 +228,8 @@ public class VRTExternalVideo extends VRTComponent {
             }
             mProvidedKey = mSourceKey;
             mProvidedClass = mSourceClass;
+            ViroEventEmitter.emit(mReactContext, getId(), ViroEvents.ON_CAMERA_READY, null);
+            return true;
         } catch (ClassNotFoundException e) {
             emitError("Producer class not found: " + mSourceClass
                     + " (is the producer adapter installed?)");
@@ -235,9 +237,11 @@ public class VRTExternalVideo extends VRTComponent {
             Log.e(TAG, "provideSurface failed", e);
             emitError("provideSurface failed: " + e.getMessage());
         }
+        return false;
     }
 
     private void revokeFromProducer() {
+        mOffers.clear();
         if (mProvidedKey == null) return;
         try {
             String providerClass = mProvidedClass != null ? mProvidedClass : mSourceClass;

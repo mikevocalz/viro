@@ -24,7 +24,7 @@ Pod::Spec.new do |s|
   s.name                = 'ViroReactExternalVideo'
   s.version             = package['version']
   s.summary             = 'Source-built VRTExternalVideo for the prebuilt iOS ViroReact archive'
-  s.source              = { :git => 'https://github.com/ReactVision/viro.git', :tag => "v#{s.version}" }
+  s.source              = { :git => 'https://github.com/mikevocalz/viro.git', :tag => "v#{s.version}" }
   s.homepage            = 'https://github.com/ReactVision/viro'
   s.license             = { :type => 'MIT', :file => '../LICENSE' }
   s.author              = 'ReactVision'
