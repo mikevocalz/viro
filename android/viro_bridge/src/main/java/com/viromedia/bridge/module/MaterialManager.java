@@ -52,6 +52,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @ReactModule(name = "VRTMaterialManager")
 public class MaterialManager extends ReactContextBaseJavaModule {
@@ -520,7 +521,7 @@ public class MaterialManager extends ReactContextBaseJavaModule {
         parseShaderModifiers(nativeMaterial, materialMap);
 
         // Parse material/shader uniforms
-        parseShaderUniforms(nativeMaterial, materialMap);
+        parseShaderUniforms(nativeMaterial, materialMap, materialWrapper.mUniformTextures);
 
         // Parse semantic mask config
         if (materialMap.hasKey("semanticMask")) {
@@ -596,7 +597,7 @@ public class MaterialManager extends ReactContextBaseJavaModule {
             return;
         }
         parseShaderModifiers(material, definition);
-        parseShaderUniforms(material, definition);
+        parseShaderUniforms(material, definition, new HashMap<>());
     }
 
     /**
@@ -611,11 +612,21 @@ public class MaterialManager extends ReactContextBaseJavaModule {
             return;
         }
         if (source != null) {
-            parseShaderUniforms(copy, source);
+            parseShaderUniforms(copy, source, wrapper.mUniformTextures);
         }
         for (Map.Entry<String, Object[]> uniform : wrapper.mUpdatedUniforms.entrySet()) {
             setShaderUniform(copy, uniform.getKey(), (String) uniform.getValue()[0], uniform.getValue()[1]);
         }
+    }
+
+    /** The uniforms a registered material has a value for, from its definition or updateShaderUniform. */
+    public synchronized Set<String> getUniformNames(String name) {
+        MaterialWrapper wrapper = name != null ? sMaterialsMap.get(name) : null;
+        Set<String> names = ShaderUniformNames.in(wrapper != null ? wrapper.getMaterialSource() : null);
+        if (wrapper != null) {
+            names.addAll(wrapper.mUpdatedUniforms.keySet());
+        }
+        return names;
     }
 
     public static void setShaderUniform(Material material, String uniformName, String uniformType, Object value) {
@@ -714,7 +725,8 @@ public class MaterialManager extends ReactContextBaseJavaModule {
         }
     }
 
-    private void parseShaderUniforms(Material material, ReadableMap materialMap) {
+    // `textures` holds the sampler2D images already loaded, by path, and takes those loaded here.
+    private void parseShaderUniforms(Material material, ReadableMap materialMap, Map<String, Texture> textures) {
         // Check for both "materialUniforms" and "shaderUniforms" keys
         String[] uniformKeys = {"materialUniforms", "shaderUniforms"};
 
@@ -740,7 +752,7 @@ public class MaterialManager extends ReactContextBaseJavaModule {
 
                     String name = uniform.getString("name");
                     String uniformType = uniform.getString("type");
-                    setShaderUniform(material, name, uniformType, uniform);
+                    setShaderUniform(material, name, uniformType, uniform, textures);
                 }
             }
             // Support dictionary format: {uniformName: {type, value}}
@@ -783,13 +795,14 @@ public class MaterialManager extends ReactContextBaseJavaModule {
                     }
 
                     String uniformType = uniform.getString("type");
-                    setShaderUniform(material, name, uniformType, uniform);
+                    setShaderUniform(material, name, uniformType, uniform, textures);
                 }
             }
         }
     }
 
-    private void setShaderUniform(Material material, String name, String type, ReadableMap uniformData) {
+    private void setShaderUniform(Material material, String name, String type, ReadableMap uniformData,
+                                  Map<String, Texture> textures) {
         if (!uniformData.hasKey("value")) {
             return;
         }
@@ -837,7 +850,11 @@ public class MaterialManager extends ReactContextBaseJavaModule {
         } else if ("sampler2D".equalsIgnoreCase(type)) {
             String path = parseImagePath(uniformData, "value");
             if (path != null) {
-                Texture texture = loadTextureFromPath(path);
+                // An image that failed to load is kept as null, so copies do not try it again.
+                if (!textures.containsKey(path)) {
+                    textures.put(path, loadTextureFromPath(path));
+                }
+                Texture texture = textures.get(path);
                 if (texture != null) {
                     material.setShaderUniform(name, texture);
                     Log.d("VRTMaterialManager", "Set sampler2D uniform: " + name);
@@ -1043,6 +1060,8 @@ public class MaterialManager extends ReactContextBaseJavaModule {
         private VideoTexture mVideoTexture;
         // The last value updateShaderUniform set for each uniform: name -> {type, value}.
         private final Map<String, Object[]> mUpdatedUniforms = new HashMap<>();
+        // The definition's sampler2D images, by path, so copies share the material's textures.
+        private Map<String, Texture> mUniformTextures = new HashMap<>();
 
         public MaterialWrapper(String materialName, ReadableMap source) {
             mVideoTextures = new HashMap<String, Uri>();
@@ -1155,6 +1174,7 @@ public class MaterialManager extends ReactContextBaseJavaModule {
                 mVideoTextures = other.mVideoTextures;
                 mCanvasSource = other.mCanvasSource;
                 mVideoTexture = other.mVideoTexture;
+                mUniformTextures = other.mUniformTextures;
                 if (sMaterialChangeListeners.get(mMaterialName) != null &&
                         sMaterialChangeListeners.get(mMaterialName).get() != null) {
                     MaterialChangeListener listener = sMaterialChangeListeners.get(mMaterialName).get();
@@ -1174,6 +1194,9 @@ public class MaterialManager extends ReactContextBaseJavaModule {
                 mVideoTextures = other.mVideoTextures;
                 mCanvasSource = other.mCanvasSource;
                 mVideoTexture = other.mVideoTexture;
+                mUniformTextures = other.mUniformTextures;
+                // A texture set since belongs to the renderer that is gone, like the old material's.
+                mUpdatedUniforms.values().removeIf(uniform -> uniform[1] instanceof Texture);
             }
         }
     }

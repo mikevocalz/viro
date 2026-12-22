@@ -51,8 +51,18 @@ type Props = ViroWebNodeProps & {
   [key: string]: any;
 };
 
+let warnedMaterialOverrides = false;
+
 export function Viro3DObject(props: Props) {
   const [loaded, setLoaded] = useState(false);
+  // The web renderer merges an override into a whole subtree and has no call that
+  // picks one material out of a model, so native's per-material merge is not here.
+  if (props.materialOverrides && !warnedMaterialOverrides) {
+    warnedMaterialOverrides = true;
+    console.warn(
+      "[Viro] Viro3DObject materialOverrides is iOS and Android only; the Viro Web Renderer ignores it"
+    );
+  }
   // `loaded` is the hook's contentReady: the model's own animations and any
   // shader override both need its subtree to exist first.
   //

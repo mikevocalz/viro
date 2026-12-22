@@ -109,6 +109,11 @@ public class VRT3DObjectManager extends VRTControlManager<VRT3DObject> {
         setShaderOverridesFromProp(object3d, shaderOverrides);
     }
 
+    @ReactProp(name = "materialOverrides")
+    public void setMaterialOverrides(VRT3DObject object3d, @Nullable ReadableMap materialOverrides) {
+        object3d.setMaterialOverrides(MaterialOverrides.parse(materialOverrides));
+    }
+
     @ReactProp(name = "type")
     public void setType(VRT3DObject object3d, @Nullable String type) {
         object3d.setType(type);

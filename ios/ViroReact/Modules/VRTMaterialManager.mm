@@ -213,8 +213,8 @@ RCT_EXPORT_METHOD(updateShaderUniform:(NSString *)materialName
 
     [self setUniformForMaterial:vroMaterial name:uniformName type:uniformType value:value];
 
-    // Propagate uniform updates to nodes using this material as a shader override
-    [VRTNode updateShaderOverridesForMaterial:materialName];
+    // Propagate the uniform to the copies nodes made of this material
+    [VRTNode updateUniform:uniformName ofMaterial:materialName source:vroMaterial];
 
     // NOTE: Do NOT call updateSubstrate() - it deletes and recreates the shader binding!
     // The uniforms will be bound automatically during rendering via bindMaterialUniforms()

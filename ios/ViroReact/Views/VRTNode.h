@@ -50,8 +50,8 @@ extern const int k2DPointsPerSpatialUnit;
 
 - (instancetype)initWithBridge:(RCTBridge *)bridge;
 
-// Class method to update shader overrides for a specific material across all nodes
-+ (void)updateShaderOverridesForMaterial:(NSString *)materialName;
+// Copies one uniform of the registered material `source` to the copies nodes made of it. Main thread.
++ (void)updateUniform:(NSString *)uniformName ofMaterial:(NSString *)materialName source:(std::shared_ptr<VROMaterial>)source;
 
 @property (readwrite, nonatomic) std::shared_ptr<VRONode> node;
 @property (readwrite, nonatomic) std::shared_ptr<VROEventDelegateiOS> eventDelegate;
@@ -61,6 +61,9 @@ extern const int k2DPointsPerSpatialUnit;
 // Rendering properties
 @property (nonatomic, copy, nullable) NSArray<NSString *> *materials;
 @property (nonatomic, copy, nullable) NSArray<NSString *> *shaderOverrides;
+// Model material name (glTF `materials[].name`) to a registered material name, or an
+// array of them, merged into that material only.
+@property (nonatomic, copy, nullable) NSDictionary *materialOverrides;
 @property (nonatomic, copy, nullable) NSArray<NSNumber *> *position;
 @property (nonatomic, copy, nullable) NSArray<NSNumber *> *rotation;
 @property (nonatomic, copy, nullable) NSArray<NSNumber *> *scale;
@@ -160,11 +163,14 @@ extern const int k2DPointsPerSpatialUnit;
 // Clones materials and merges shader modifiers. Used for 3D models.
 - (void)applyShaderOverridesRecursive:(BOOL)recursive;
 
+// YES while shaderOverrides or materialOverrides names anything to merge.
+- (BOOL)hasMaterialMerges;
+
 // After a loaded model's `materials` change: merge them onto its meshes, or give the meshes their
 // own materials back when cleared, then apply the shader overrides again.
 - (void)reapplyModelMaterials;
 
-// Drop the meshes' saved materials before a model is replaced: they are keyed by node address.
+// Release the meshes' saved materials when a model is replaced.
 - (void)forgetModelMaterials;
 
 // Whether shaderOverrides reach the geometry of child nodes. A model's meshes are its children;

@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## Unreleased
+
+### Added
+
+- **`Viro3DObject` `materialOverrides` (iOS and Android).** A map from a material name in the model file (glTF `materials[].name`) to a material registered with `ViroMaterials.createMaterials`, or a list of them. The registered material merges into that one material the way `shaderOverrides` merges into all of them: shader modifiers, uniforms, the lighting model, and the properties its definition names. The rest of the model keeps what it was authored with, so a sofa's `Upholstery` can take a new cloth while its `Oak` legs stay oak. Before this, `materials` replaced the root geometry's material and `shaderOverrides` reached every mesh, so a shader that blends two textures recoloured the whole piece. `ViroMaterials.updateShaderUniform` reaches the merged copies, which is how a blend factor animates on the one material. The glTF loader already named each `VROMaterial` after its glTF material, and the copy keeps the name, so the renderer needed no change. The Viro Web Renderer has no per-material merge yet; `Viro3DObject.web` warns once and ignores the prop.
+
+### Changed
+
+- iOS (`VRTNode.mm`) and Android (`VRTNode.java`) build each geometry's materials in one pass: a material no override names is passed through, and a named one is copied once and every override that applies merges into the copy. With several `shaderOverrides` names the last registered one still wins, as before.
+- `ViroMaterials.updateShaderUniform` changes only the named uniform on the merged copies, `sampler2D` included, and leaves it alone where a material merged later sets the same uniform. On Android it also reaches the copies a node draws while it has `shaderModifiers` or `materialUniforms` of its own.
+
+### Fixed
+
+- iOS: a uniform update that arrives while a model is being replaced no longer writes to the freed materials of the old one.
+- Android: copies made from a material share the textures its `sampler2D` uniforms loaded instead of loading each image again.
+
+`materialOverrides` with a surface modifier on a PBR material needs a renderer that places custom surface modifiers before `pbr_surface` (virocore 75eee849, in the c2d44e1a pair CI builds). The prebuilt renderers in the repository are older: there PBR lighting still uses the material's own colour.
+
 ## v3.5.0-moyo.1
 
 SPECS premium components now render through ViroUI on the Viro side. The card owns movement and corner resizing. Scroll rows retain their authored columns. The Lens compiler continues to emit the same portable nodes and actions for Snap UI Kit. Android and Apple metadata follow the 3.5.0 fork version.

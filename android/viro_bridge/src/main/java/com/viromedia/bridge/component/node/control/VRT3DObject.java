@@ -188,12 +188,10 @@ public class VRT3DObject extends VRTControl {
     }
 
     @Override
-    public void setShaderOverrides(List<String> shaderOverrides) {
-        boolean clearing = (shaderOverrides == null || shaderOverrides.isEmpty())
-                && mShaderOverrides != null && !mShaderOverrides.isEmpty();
-        super.setShaderOverrides(shaderOverrides);
+    protected void refreshMaterialMerges(boolean hadMerges) {
+        super.refreshMaterialMerges(hadMerges);
         // Clearing gave each mesh its own material back; under the materials prop it takes the merge again.
-        if (clearing && mObjLoaded && mMaterials != null && !mMaterials.isEmpty()) {
+        if (hadMerges && !hasMaterialMerges() && mObjLoaded && mMaterials != null && !mMaterials.isEmpty()) {
             mergeMaterialOntoChildren(mMaterials);
             reapplyNodeShaderProps();
         }
