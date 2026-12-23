@@ -103,7 +103,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: mikevocalz/virocore
-          ref: c2d44e1ad0df3f9fe8d60b5ec270fa0cfd890eed
+          ref: 9bef388df4311a6d09c2aa7d848997d3bc8b4cbd
           path: .renderer-source
           persist-credentials: false
 
@@ -118,7 +118,7 @@ jobs:
           test -d "$ANDROID_HOME/ndk/$NDK_VER"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VER" >> "$GITHUB_ENV"
 
-      - name: Compile the matching 3.5 renderer for bridge tests
+      - name: Compile the matching 3.6 renderer for bridge tests
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends uuid-dev ninja-build
