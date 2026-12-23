@@ -103,7 +103,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: mikevocalz/virocore
-          ref: c2d44e1ad0df3f9fe8d60b5ec270fa0cfd890eed
+          ref: f7678cb73d13da331a6de6caab78d78a672c6272
           path: .renderer-source
           persist-credentials: false
 
