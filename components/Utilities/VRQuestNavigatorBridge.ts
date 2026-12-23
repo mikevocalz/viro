@@ -25,6 +25,8 @@
  */
 
 import { DeviceEventEmitter } from "react-native";
+import { createStore } from "zustand/vanilla";
+import { useStore } from "zustand";
 
 export type VRNavigatorOp =
   | { type: "push"; scene: any }
@@ -93,8 +95,19 @@ DeviceEventEmitter?.addListener?.("VRLauncher.vrDestroyed", () => {
 // Panel-side code (e.g. VRModuleOpenXR.recenterTracking) reads it to target
 // the live native view without needing a direct ref to ViroVRSceneNavigator.
 
-let _viewTag: number | null = null;
-const _viewTagListeners = new Set<(tag: number | null) => void>();
+type ViewTagState = {
+  tag: number | null;
+  setTag: (tag: number | null) => void;
+};
+const _viewTagStore = createStore<ViewTagState>((set) => ({
+  tag: null,
+  setTag: (tag) => set({ tag }),
+}));
+
+/** Zustand hook for the live immersive view tag. */
+export function useVRQuestViewTag(): number | null {
+  return useStore(_viewTagStore, (state) => state.tag);
+}
 
 // ── Quest scene error relay ──────────────────────────────────────────────────
 // VRActivity is a separate React root (see module doc above), so no panel-side
@@ -160,7 +173,7 @@ export const VRQuestNavigatorBridge = {
   retireEntryPoints(): void {
     _intentListeners.clear();
     _opListeners.clear();
-    if (_viewTag != null) this.setViewTag(null);
+    if (_viewTagStore.getState().tag != null) this.setViewTag(null);
   },
 
   // ── Called by ViroXRSceneNavigator ref (push / pop / etc.) ────────────────
@@ -195,12 +208,11 @@ export const VRQuestNavigatorBridge = {
   // ── ViewTag — native node handle of the live ViroVRSceneNavigator ──────────
 
   setViewTag(tag: number | null): void {
-    _viewTag = tag;
-    _viewTagListeners.forEach((l) => l(tag));
+    _viewTagStore.getState().setTag(tag);
   },
 
   getViewTag(): number | null {
-    return _viewTag;
+    return _viewTagStore.getState().tag;
   },
 
   /**
@@ -209,11 +221,11 @@ export const VRQuestNavigatorBridge = {
    * setPassthroughEnabled) without a direct ref to ViroVRSceneNavigator.
    */
   onViewTag(cb: (tag: number | null) => void): () => void {
-    _viewTagListeners.add(cb);
-    cb(_viewTag);
-    return () => {
-      _viewTagListeners.delete(cb);
-    };
+    const unsubscribe = _viewTagStore.subscribe((state, previous) => {
+      if (state.tag !== previous.tag) cb(state.tag);
+    });
+    cb(_viewTagStore.getState().tag);
+    return unsubscribe;
   },
 
   // ── Quest scene error relay ────────────────────────────────────────────────

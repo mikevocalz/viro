@@ -1,7 +1,6 @@
 import type { ViroRecordingResult } from "../Types/ViroEvents";
-import { useEffect, useState } from "react";
-import { DeviceEventEmitter, NativeModules } from "react-native";
-import { VRQuestNavigatorBridge } from "./VRQuestNavigatorBridge";
+import { DeviceEventEmitter, NativeModules, Platform } from "react-native";
+import { VRQuestNavigatorBridge, useVRQuestViewTag } from "./VRQuestNavigatorBridge";
 import { ViroRecordingErrorConstants } from "../ViroConstants";
 import {
   ViroSpaceSetupResult,
@@ -344,11 +343,7 @@ export function onRoomMoved(listener: (move: number[]) => void): () => void {
  * ```
  */
 export function useVRViewTag(): number | null {
-  const [tag, setTag] = useState<number | null>(
-    () => VRQuestNavigatorBridge.getViewTag()
-  );
-  useEffect(() => VRQuestNavigatorBridge.onViewTag(setTag), []);
-  return tag;
+  return useVRQuestViewTag();
 }
 
 function captureFailure(errorCode: number): ViroCaptureResult {
