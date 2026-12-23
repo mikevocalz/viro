@@ -1,5 +1,5 @@
 import type { ViroRecordingResult } from "../Types/ViroEvents";
-import { DeviceEventEmitter, NativeModules, Platform } from "react-native";
+import { DeviceEventEmitter, NativeModules } from "react-native";
 import { VRQuestNavigatorBridge, useVRQuestViewTag } from "./VRQuestNavigatorBridge";
 import { ViroRecordingErrorConstants } from "../ViroConstants";
 import {

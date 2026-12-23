@@ -130,6 +130,7 @@ export function setInputTuning(tuning: ViroInputTuning): void {
  * untracked pen produces one tracked:false sample, so a board can cancel its stroke.
  */
 export type ViroSpatialStylusSample = {
+  active?: boolean;
   tracked: boolean;
   position: readonly [number, number, number] | null;
   headPosition: readonly [number, number, number] | null;
@@ -148,7 +149,7 @@ export type ViroSpatialStylusSample = {
   backDoubleTap?: boolean;
   systemPressed?: boolean;
   docked?: boolean;
-  handedness?: "left" | "right";
+  handedness?: "left" | "right" | "unknown";
   deviceId?: string;
   aimPosition?: readonly [number, number, number] | null;
   aimOrientation?: readonly [number, number, number, number] | null;

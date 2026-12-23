@@ -220,7 +220,7 @@ public class VRTVRSceneNavigator extends VRT3DSceneNavigator {
             event.putBoolean("active", active);
             event.putBoolean("tracked", tracked);
             event.putInt("hand", hand);
-            event.putString("handedness", hand == 0 ? "left" : "right");
+            event.putString("handedness", !active ? "unknown" : (hand == 0 ? "left" : "right"));
             event.putString("deviceId", "logitech-mx-ink");
             event.putDouble("tipPressure", sample[3]);
             event.putDouble("buttonPressure", sample[4]);
