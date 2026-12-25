@@ -317,7 +317,11 @@ public class VRTVRSceneNavigator extends VRT3DSceneNavigator {
                         new StartupListenerOpenXR(this));
                 view.setInputFocusListener(new InputFocusListenerOpenXR(this));
                 view.setRoomMoveListener(new RoomMoveListenerOpenXR(this));
-                view.setSpatialStylusListener(new SpatialStylusListenerOpenXR(this));
+                try {
+                    view.setSpatialStylusListener(new SpatialStylusListenerOpenXR(this));
+                } catch (NoSuchMethodError | NoClassDefFoundError e) {
+                    ViroLog.warn(TAG, "MX Ink needs a renderer with ViroViewOpenXR.setSpatialStylusListener: " + e);
+                }
                 return view;
             case GVR:
                 // default case is to use GVR
