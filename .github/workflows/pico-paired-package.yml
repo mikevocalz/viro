@@ -24,6 +24,11 @@ on:
         description: 'Commit the verified libraries to the branch this runs on (never the default branch)'
         type: boolean
         default: false
+      mac_runner:
+        description: 'Mac to build the Apple libraries on. Both make the same slices; use Intel when Apple silicon Macs are scarce'
+        type: choice
+        options: [macos-26, macos-26-intel]
+        default: macos-26
 
 permissions:
   contents: read
@@ -176,7 +181,7 @@ jobs:
 
   native-package:
     needs: package
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac_runner || 'macos-26' }}
     # The Rive runtimes for four Apple targets come first when no cache holds them.
     timeout-minutes: 240
     defaults:
