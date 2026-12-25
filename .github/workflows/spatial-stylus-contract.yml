@@ -13,12 +13,33 @@ permissions:
   contents: read
 
 jobs:
+  # One Mac job, not one per check: GitHub drops Mac jobs that wait too long for a runner.
   pose:
-    runs-on: macos-latest
-    timeout-minutes: 10
+    runs-on: macos-26
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Compile and execute the original native pose serializer
         run: |
           swiftc -parse-as-library ios/ViroReact/VisionOS/ViroSpatialStylusPose.swift tooling/spatial-stylus/PoseContract.swift -o "$RUNNER_TEMP/stylus-pose-contract"
           "$RUNNER_TEMP/stylus-pose-contract"
+      # The paired build compiles the visionOS renderer but not this pod's Swift, which an
+      # app builds from source. Check it against the headers ViroReact.podspec makes public.
+      - name: Type-check the ViroReactUI sources for visionOS
+        run: |
+          module="$RUNNER_TEMP/ViroReact"
+          mkdir -p "$module"
+          {
+            echo 'module ViroReact {'
+            for header in VRORendererBridge VROSharedSpaceBridge VROSceneMeshBridge; do
+              cp "ios/ViroReact/VisionOS/$header.h" "$module/"
+              echo "  header \"$header.h\""
+            done
+            echo '  export *'
+            echo '}'
+          } > "$module/module.modulemap"
+          xcrun --sdk xros swiftc -typecheck -swift-version 5 \
+            -target arm64-apple-xros26.0 -module-name ViroReactUI \
+            -I "$module" ios/ViroReact/VisionOS/*.swift

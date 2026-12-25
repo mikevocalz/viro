@@ -26,7 +26,7 @@ permissions:
 
 env:
   # PRs build this reviewed source snapshot; dispatches require an explicit SHA.
-  VIROCORE_COMMIT: ${{ inputs.virocore_commit || '5aceed50c2c486f5615d367a5c56f7d8c995f29c' }}
+  VIROCORE_COMMIT: ${{ inputs.virocore_commit || 'c4947679a44e580c0755ec9f9b8208db25d317e4' }}
 
 jobs:
   checks:
@@ -79,6 +79,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - uses: android-actions/setup-android@v4
 
@@ -137,6 +138,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - uses: android-actions/setup-android@v4
         with:
           log-accepted-android-sdk-licenses: false

@@ -574,6 +574,13 @@ export type ViroHostCloudAnchorResult = {
   cloudAnchorId?: string;
   error?: string;
   state: ViroCloudAnchorState;
+  /**
+   * What the host measured, pass or fail. A host that succeeds with `storedFeatures` below
+   * `recommendedStoredFeatures` makes an anchor that resolves unreliably, so an app can ask
+   * for another scan. Absent with the ARCore provider. The renderer keeps one record for the
+   * last host, so two hosts running at once can report each other's numbers.
+   */
+  diagnostics?: ViroScanDiagnostics;
 };
 
 /**
@@ -637,9 +644,9 @@ export type ViroScanStatus = {
   error?: string;
 };
 
-/** The measurements behind the last scan-based host, pass or fail. */
+/** The measurements behind the last host, scan-based or anchor-placed, pass or fail. */
 export type ViroScanDiagnostics = {
-  /** False until a scan has finished or failed in this session. */
+  /** False until a host has finished or failed in this session. */
   valid: boolean;
   keyframes?: number;
   triangulatedPoints?: number;
@@ -649,6 +656,15 @@ export type ViroScanDiagnostics = {
   minPoints?: number;
   minViewpointPairs?: number;
   minSpreadMeters?: number;
+  /**
+   * Features the anchor stores, what the resolver matches against. 0 when a gate refused
+   * the host before extraction. Below `minStoredFeatures` the host fails; below
+   * `recommendedStoredFeatures` it succeeds but resolves unreliably. Absent from renderers
+   * older than these fields.
+   */
+  storedFeatures?: number;
+  minStoredFeatures?: number;
+  recommendedStoredFeatures?: number;
 };
 
 /**
@@ -713,6 +729,14 @@ export type ViroVPSLocalizationResult = {
    * Treat as opaque; only present when converged is true.
    */
   renderPose?: string;
+  /**
+   * The location's map frame in this session's world: the inverse of the
+   * smoothed T_map_world, in the same encoding. It is the shared frame when
+   * devices of different families meet in a VPS location
+   * (`vpsLocationFrameSource`). Only present when converged is true, and
+   * absent on native builds from before it was added.
+   */
+  worldFromMap?: string;
   error?: string;
 };
 

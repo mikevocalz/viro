@@ -59,6 +59,17 @@ public final class ViroImmersiveRenderer: @unchecked Sendable {
     // starts exchanging alignment data — see ViroSharedSpace.
     public let sharedSpace = ViroSharedSpace()
 
+    // Co-location between platforms: the room's mesh, sent to the VPS server to
+    // join a location by geometry. Started from JS only, on this same session.
+    public let sceneMesh = ViroSceneMesh()
+
+    // Scene reconstruction is started from JS, off the render task. ARKitSession.run stops
+    // every running provider missing from its array, so the request waits here until the
+    // render task runs the whole set again.
+    private let trackingRunLock = NSLock()
+    private var trackingRunRequests: [CheckedContinuation<Void, Error>] = []
+    private var trackingRunsEnded = false
+
     // Pinch is latched with hysteresis. A single threshold chatters around the boundary and
     // turns one deliberate pinch into a burst of clicks; closing at 2 cm and only releasing
     // at 3.2 cm costs nothing and makes the gesture read as one event.
@@ -102,6 +113,10 @@ public final class ViroImmersiveRenderer: @unchecked Sendable {
             do {
                 try await self.runTrackingProviders()
                 self.sharedSpace.start()
+                self.sceneMesh.attach(session: self.arSession) { [weak self] in
+                    guard let self else { throw CancellationError() }
+                    try await self.requestTrackingRun()
+                }
             } catch {
                 NSLog("[Viro] ARKitSession.run() FAILED: %@", error.localizedDescription)
             }
@@ -111,6 +126,7 @@ public final class ViroImmersiveRenderer: @unchecked Sendable {
 
     public func stopRenderLoop() {
         sharedSpace.stop()
+        sceneMesh.stop()
         renderTask?.cancel()
         renderTask = nil
     }
@@ -148,6 +164,10 @@ public final class ViroImmersiveRenderer: @unchecked Sendable {
             // Poll at a low rate to handle pens paired after the immersive space opens.
             // This task also owns renderFrame(), so provider reconfiguration cannot race it.
             await refreshStylusIfNeeded()
+            await serveTrackingRunRequests()
+        }
+        for request in takeTrackingRunRequests(ending: true) {
+            request.resume(throwing: CancellationError())
         }
         NSLog("[Viro] render loop ended after \(loopCount) iterations, cancelled=\(Task.isCancelled)")
         clearStylusTracking()
@@ -167,7 +187,39 @@ public final class ViroImmersiveRenderer: @unchecked Sendable {
         if HandTrackingProvider.isSupported { providers.append(handTracking) }
         if let shared = sharedSpace.dataProvider { providers.append(shared) }
         if let stylusTracking { providers.append(stylusTracking) }
+        if let mesh = sceneMesh.dataProvider { providers.append(mesh) }
         if !providers.isEmpty { try await arSession.run(providers) }
+    }
+
+    /// Asks the render task to run the current set of providers, and waits until it has.
+    private func requestTrackingRun() async throws {
+        try await withCheckedThrowingContinuation { (request: CheckedContinuation<Void, Error>) in
+            let ended = trackingRunLock.withLock { () -> Bool in
+                if !trackingRunsEnded { trackingRunRequests.append(request) }
+                return trackingRunsEnded
+            }
+            if ended { request.resume(throwing: CancellationError()) }
+        }
+    }
+
+    private func takeTrackingRunRequests(ending: Bool = false) -> [CheckedContinuation<Void, Error>] {
+        trackingRunLock.withLock {
+            if ending { trackingRunsEnded = true }
+            let requests = trackingRunRequests
+            trackingRunRequests = []
+            return requests
+        }
+    }
+
+    private func serveTrackingRunRequests() async {
+        let requests = takeTrackingRunRequests()
+        guard !requests.isEmpty else { return }
+        do {
+            try await runTrackingProviders()
+            requests.forEach { $0.resume() }
+        } catch {
+            requests.forEach { $0.resume(throwing: error) }
+        }
     }
 
     private func refreshStylusIfNeeded() async {

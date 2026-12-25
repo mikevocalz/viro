@@ -96,6 +96,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
 
       - name: Install public dependencies
         run: npm ci
@@ -103,7 +104,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: mikevocalz/virocore
-          ref: 5aceed50c2c486f5615d367a5c56f7d8c995f29c
+          ref: c4947679a44e580c0755ec9f9b8208db25d317e4
           path: .renderer-source
           persist-credentials: false
 
@@ -118,7 +119,7 @@ jobs:
           test -d "$ANDROID_HOME/ndk/$NDK_VER"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VER" >> "$GITHUB_ENV"
 
-      - name: Compile the matching 3.5 renderer for bridge tests
+      - name: Compile the matching 3.6 renderer for bridge tests
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends uuid-dev ninja-build
