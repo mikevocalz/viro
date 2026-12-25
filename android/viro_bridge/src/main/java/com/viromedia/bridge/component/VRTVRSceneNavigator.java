@@ -211,7 +211,7 @@ public class VRTVRSceneNavigator extends VRT3DSceneNavigator {
         @Override
         public void onSpatialStylus(float[] sample) {
             VRTVRSceneNavigator navigator = mNavigator.get();
-            if (navigator == null || sample == null || sample.length < 33) return;
+            if (navigator == null || sample == null || sample.length < 34) return;
 
             boolean active = sample[0] > 0.5f;
             boolean tracked = active && sample[1] > 0.5f;
@@ -248,7 +248,8 @@ public class VRTVRSceneNavigator extends VRT3DSceneNavigator {
                 event.putNull("gripOrientation");
             }
             event.putNull("headPosition");
-            event.putDouble("poseTimestampMs", sample[32]);
+            // Whole seconds, then the milliseconds within that second.
+            event.putDouble("poseTimestampMs", sample[32] * 1000.0 + sample[33]);
             navigator.mReactContext.emitDeviceEvent(SPATIAL_STYLUS_EVENT, event);
         }
     }
