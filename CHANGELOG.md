@@ -1,6 +1,12 @@
 # CHANGELOG
 
-## Unreleased
+## v3.6.0-moyo.0
+
+Merges ReactVision v3.5.1 and v3.6.0, paired with the fork's virocore 3.6.0-moyo.0. The entries under v3.6.0 and v3.5.1 below are upstream's. Upstream's own native libraries are not in this repository, because they lack the fork's OpenXR, PICO, Android XR, Rive and pen code. The libraries stored here are still the 3.5 pair, so the native items below need the `viro-native` package from the paired build.
+
+- **Expo SDK 59.0.7 and `@expo/config-plugins` 59.0.4.** The peer ranges stay at Expo 58 to 59 and React Native 0.88 to 0.89. Upstream 3.6.0 stops at Expo 58 and React Native 0.88.
+- **`@reactvision/viro-web-renderer` `^1.5.2`,** the first one built from virocore 3.6.0.
+- **visionOS: `sceneMeshStart` keeps head and hand tracking running.** Upstream runs scene reconstruction in an `ARKitSession.run()` call of its own, and ARKit [stops every provider that is not in the new array](https://developer.apple.com/documentation/arkit/arkitsession/run(_:)). The renderer now runs it together with world, hand, shared-space and pen tracking, and asks for world-sensing permission first. Pairing a pen no longer ends reconstruction either.
 
 ### Added
 
@@ -16,7 +22,58 @@
 - iOS: a uniform update that arrives while a model is being replaced no longer writes to the freed materials of the old one.
 - Android: copies made from a material share the textures its `sampler2D` uniforms loaded instead of loading each image again.
 
-`materialOverrides` with a surface modifier on a PBR material needs a renderer that places custom surface modifiers before `pbr_surface` (virocore 75eee849, in the c2d44e1a pair CI builds). The prebuilt renderers in the repository are older: there PBR lighting still uses the material's own colour.
+`materialOverrides` with a surface modifier on a PBR material needs a renderer that places custom surface modifiers before `pbr_surface` (virocore 75eee849, in the pair CI builds). The prebuilt renderers in the repository are older: there PBR lighting still uses the material's own colour.
+
+## v3.6.0 — 22 December 2026
+
+Built on virocore 3.6.0 and Spatial 1.5.1, which ship in this package. The web build still takes `@reactvision/viro-web-renderer` `^1.5.1`.
+
+### Added
+
+- **Co-location across device families through a VPS location (`vpsLocationFrameSource`, `ViroVPSFrameSource`).** A VPS location's map is a frame phones, Vision Pro and Quest can share: phones join it by image, through the `<ViroVPS>` the app has mounted (`vpsVisualFrameSource`), and headsets by geometry. `vpsLocationFrameSource(locationId, options)` picks the path for the platform it runs on (image on a phone, with geometry as a fallback when the app gives a way to capture the room; ARKit's scene mesh on visionOS; the detected planes the app passes in on Quest) and every path uses the room key `vps:<locationId>`, so devices that joined each way meet in one co-location room. Its `path` says which one the last acquire took. The web is not supported yet.
+- **Joining a VPS location by geometry (`ViroVPSGeometry`).** `registerGeometryInLocation()` sends this device's room mesh to the VPS server's `POST /vps/locations/{id}/register-geometry` and returns where this session's world sits in the location's map, or a refusal with its `reason` (`too-little-geometry`, `no-yaw`, `no-match`, `poor-fit`, `ambiguous`; `geometryRefusalMessage()` words it for the user). `vpsGeometryFrameSource` wraps it as a frame source and retries while the room needs more looking around. Helpers: `encodeRVWM`, `worldMeshFromPlanes`, `frameFromMapTransform`, `vpsLocationRoomKey`, `visionOSSceneMeshCapture` and `planesMeshCapture`. Needs a VPS server with geometry registration turned on and a location whose map was built with a mesh.
+- **visionOS: the room's mesh from ARKit scene reconstruction (`ViroVisionOSModule.sceneMeshStart`, `sceneMeshState`, `sceneMeshSnapshot`).** Reconstruction starts only when asked, in a run of its own on the renderer's ARKit session, and the snapshot is the room so far as RVWM, in this session's world.
+- **`getVPSLocalization()` returns `worldFromMap`** once converged: the location's map frame in this session's world, typed on `ViroVPSLocalizationResult`.
+
+### Changed
+
+- **Android: AR session recording and camera images for the object detector no longer cost camera frames (`viro_renderer-release.aar`).** Both did their per-frame work on the render thread; it now runs on other threads. On a Pixel 6 Pro a release build records at 30 fps (26 to 27 before), and the Detector Check runs at 30 fps (25 to 27 before).
+- **Android: `ViroObjectDetector` asks only for the frames it uses.** It tells the renderer when it wants a camera frame (model loaded, no inference running, `maxFPS` interval passed), so about 3 frames a second are converted instead of 23, and inference no longer shares its cores with conversions it throws away.
+- **npm: the package description and keywords** describe the library and its platforms.
+
+### Fixed
+
+- **A `stopRecording()` that arrives after its AR screen has closed returns the recording's result** on Android and iOS, instead of "AR scene not available" or "Invalid view type". The files were finished correctly by the teardown; the navigator, its module and `ViroARSceneNavigator` now remember the recording by navigator tag until it is stopped or another starts.
+- **Android: a scene torn down mid-recording stops its own recording** (the torch goes off), and a stop racing the teardown no longer risks freed native memory (`viro_renderer-release.aar`).
+- **Android: a hit test that arrives after the AR view is torn down resolves with no hits** instead of crashing with a `NullPointerException` (`ARSceneModule`).
+- **Android: a repeated ARCore frame is not recorded twice,** and a recording from a cold start no longer loses frames near its start.
+- **Android 17: a camera refused for good is reported,** so the scene's startup fails with the permission error instead of staying black (`viro_renderer-release.aar`).
+- **Android: a `ViroGeometry` no longer disappears when its node's origin leaves the view.** Its bounds were cached while it was still empty.
+- **iOS: the phone auto-locks again after a Viro view closes** (`ViroKit`). Auto-lock is off only while a Viro view is on screen, and the app's own setting is kept.
+
+## v3.5.1 — 17 December 2026
+
+Built on virocore 3.5.1 and Spatial 1.5.1, which ship in this package. The web build needs `@reactvision/viro-web-renderer` 1.5.1 or later (the peer range moves to `^1.5.1`) for `shaderOverrides` that stop at a node's own geometry.
+
+### Added
+
+- **`hostCloudAnchor()` returns the host's `diagnostics` on success and on a refusal for too few features (`ErrorHostingInsufficientVisualFeatures`), with the anchor's `storedFeatures` against `minStoredFeatures` and `recommendedStoredFeatures`.** An anchor that succeeds below the recommended count (300) resolves unreliably, so an app can ask the user to scan more and host again. `ViroScanDiagnostics` gains the three fields and now describes anchor-placed hosts too. Absent with the ARCore provider.
+
+### Changed
+
+- **A host that stores fewer than 100 features fails with `InsufficientFeatures`,** before anything is uploaded (ReactVisionCCA `Config::minStoredFeatures`). Such anchors were saved before and almost never resolved; the platform now refuses them too.
+- **A resolve's 30 s window stops while the app is paused** (backgrounded, a permission dialog, Notification Centre) and carries on when it returns. It used to keep running, so a resolve left in the background timed out as soon as the app came back.
+- **Android and Quest: moving many objects in a frame costs the main thread one pass over the scene (`viro_renderer-release.aar`).** Every position, rotation or scale set walked the whole scene to update its bounds.
+
+### Fixed
+
+- **Resolve reports and hosted anchors carry the real ReactVisionCCA version.** It was "1.4.0" in every build since 1.4.0.
+- **iOS: closing a `Viro3DSceneNavigator` clears its materials and the frame-rate HUD forgets its view (`libViroReact.a`).** The navigator kept its own bridge reference that was never set, so its teardown skipped `clearAllMaterials` and the perf monitor, and a material drawn in one 3D session could be black in the next, as the AR navigator's already was not. It now uses the view's bridge.
+- **iOS: `ViroVRSceneNavigator` and `ViroSceneNavigator` draw again (`libViroReact.a`).** Both still waited for the GVR view that was taken out of the renderer, so they had no render view and showed nothing, and each scene inserted after the first replaced the list of scenes, dropping the earlier ones. They now create a mono GL view, as `Viro3DSceneNavigator` does, once their props are set (so `hdrEnabled`, `pbrEnabled`, `bloomEnabled`, `shadowsEnabled` and `multisamplingEnabled` apply on `ViroVRSceneNavigator`), keep every scene, and on teardown clear the materials, take the view back from the perf monitor and delete its GL resources. `vrModeEnabled` no longer splits the view: the scene draws for one eye either way. visionOS is unchanged: the ImmersiveSpace draws the scene there.
+- **Web: `shaderOverrides` reach a node's children only on `Viro3DObject`.** On every other node they reached the whole subtree, so an override on a `ViroNode` or a shape restyled its children too; on iOS and Android they apply to the node's own geometry, and only a model's reach its meshes. Needs a `@reactvision/viro-web-renderer` whose `setShaderOverrides` takes the `recursive` flag; an older one behaves as before.
+- **Web: `Viro3DObject` replaces its model when `source` changes.** The new model was loaded next to the old one, and the effects that wait for a load (animations, morph targets, light and shadow masks, `materials` and `shaderOverrides`) did not run again for it. The previous model is now removed before the next one loads, as on iOS and Android, and those effects apply to the new model once it has loaded.
+- **Web: a `ViroFlexView` background takes `lightReceivingBitMask` and `shadowCastingBitMask`.** The masks reached the container node only, not the background drawn under the children, so the background was lit and cast shadows as if it had none.
+- **Web: a hidden `ViroARImageMarker` takes no place in the row of prints.** Under the virtual camera every marker kept a place, including one with `visible={false}`, an unknown or `Object` target, or a live camera, so the shown prints stood off centre and further away. Only a shown print counts now, and a hidden marker calls `onAnchorFound` once it is shown.
 
 ## v3.5.0-moyo.1
 

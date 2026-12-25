@@ -17,7 +17,7 @@ android {
 
     defaultConfig {
         minSdk 24
-        versionCode 3501
+        versionCode 3600
         versionName new groovy.json.JsonSlurper().parse(file("../../package.json")).version
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         consumerProguardFiles 'consumer-rules.pro'
