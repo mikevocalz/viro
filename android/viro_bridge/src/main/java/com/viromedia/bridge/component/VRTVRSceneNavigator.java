@@ -193,6 +193,67 @@ public class VRTVRSceneNavigator extends VRT3DSceneNavigator {
         }
     }
 
+    // Emits device-neutral spatial stylus samples only while MX Ink is active.
+    // The native float buffer is reused; this listener copies it into a JS-safe map.
+    private static class SpatialStylusListenerOpenXR implements ViroViewOpenXR.SpatialStylusListener {
+        private final WeakReference<VRTVRSceneNavigator> mNavigator;
+
+        SpatialStylusListenerOpenXR(VRTVRSceneNavigator navigator) {
+            mNavigator = new WeakReference<VRTVRSceneNavigator>(navigator);
+        }
+
+        private static void putVector(WritableMap event, String key, float[] sample, int offset, int count) {
+            WritableArray values = Arguments.createArray();
+            for (int i = 0; i < count; i++) values.pushDouble(sample[offset + i]);
+            event.putArray(key, values);
+        }
+
+        @Override
+        public void onSpatialStylus(float[] sample) {
+            VRTVRSceneNavigator navigator = mNavigator.get();
+            if (navigator == null || sample == null || sample.length < 34) return;
+
+            boolean active = sample[0] > 0.5f;
+            boolean tracked = active && sample[1] > 0.5f;
+            int hand = Math.round(sample[2]);
+            WritableMap event = Arguments.createMap();
+            event.putBoolean("active", active);
+            event.putBoolean("tracked", tracked);
+            event.putInt("hand", hand);
+            event.putString("handedness", !active ? "unknown" : (hand == 0 ? "left" : "right"));
+            event.putString("deviceId", "logitech-mx-ink");
+            event.putDouble("tipPressure", sample[3]);
+            event.putDouble("buttonPressure", sample[4]);
+            event.putDouble("pressure", sample[3] > 0.01f ? sample[3] : sample[4]);
+            event.putBoolean("tipPressed", active && sample[3] > 0.01f);
+            event.putBoolean("primaryPressed", active && sample[5] > 0.5f);
+            event.putBoolean("frontDoubleTap", active && sample[6] > 0.5f);
+            event.putBoolean("secondaryPressed", active && sample[7] > 0.5f);
+            event.putBoolean("backDoubleTap", active && sample[8] > 0.5f);
+            event.putBoolean("systemPressed", active && sample[9] > 0.5f);
+            event.putBoolean("docked", active && sample[10] > 0.5f);
+            if (tracked) {
+                putVector(event, "position", sample, 11, 3);
+                putVector(event, "orientation", sample, 14, 4);
+                putVector(event, "aimPosition", sample, 18, 3);
+                putVector(event, "aimOrientation", sample, 21, 4);
+                putVector(event, "gripPosition", sample, 25, 3);
+                putVector(event, "gripOrientation", sample, 28, 4);
+            } else {
+                event.putNull("position");
+                event.putNull("orientation");
+                event.putNull("aimPosition");
+                event.putNull("aimOrientation");
+                event.putNull("gripPosition");
+                event.putNull("gripOrientation");
+            }
+            event.putNull("headPosition");
+            // Whole seconds, then the milliseconds within that second.
+            event.putDouble("poseTimestampMs", sample[32] * 1000.0 + sample[33]);
+            navigator.mReactContext.emitDeviceEvent(SPATIAL_STYLUS_EVENT, event);
+        }
+    }
+
     // Called on the render thread once per frame with tracked hands. The
     // EventDispatcher is thread-safe, so the event goes out from here without
     // a hop; the joints array is reused, and is read before returning.
@@ -231,6 +292,7 @@ public class VRTVRSceneNavigator extends VRT3DSceneNavigator {
 
     /** JS: `onRoomMoved` in components/Utilities/VRModuleOpenXR.ts. */
     private static final String ROOM_MOVED_EVENT = "ViroRoomMoved";
+    private static final String SPATIAL_STYLUS_EVENT = "ViroSpatialStylus";
 
     public VRTVRSceneNavigator(ReactContext reactContext,
                                ReactViroPackage.ViroPlatform platform) {
@@ -255,6 +317,11 @@ public class VRTVRSceneNavigator extends VRT3DSceneNavigator {
                         new StartupListenerOpenXR(this));
                 view.setInputFocusListener(new InputFocusListenerOpenXR(this));
                 view.setRoomMoveListener(new RoomMoveListenerOpenXR(this));
+                try {
+                    view.setSpatialStylusListener(new SpatialStylusListenerOpenXR(this));
+                } catch (NoSuchMethodError | NoClassDefFoundError e) {
+                    ViroLog.warn(TAG, "MX Ink needs a renderer with ViroViewOpenXR.setSpatialStylusListener: " + e);
+                }
                 return view;
             case GVR:
                 // default case is to use GVR

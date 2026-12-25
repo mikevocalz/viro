@@ -39,7 +39,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import { NativeEventEmitter, NativeModules, Platform } from "react-native";
+import { DeviceEventEmitter, NativeEventEmitter, NativeModules, Platform } from "react-native";
 
 /**
  * Immersion styles Viro can present.
@@ -130,6 +130,7 @@ export function setInputTuning(tuning: ViroInputTuning): void {
  * untracked pen produces one tracked:false sample, so a board can cancel its stroke.
  */
 export type ViroSpatialStylusSample = {
+  active?: boolean;
   tracked: boolean;
   position: readonly [number, number, number] | null;
   headPosition: readonly [number, number, number] | null;
@@ -139,9 +140,21 @@ export type ViroSpatialStylusSample = {
   poseTimestampMs?: number;
   /** Tip sensor force only. A valid zero is retained; null means unavailable. */
   tipPressure?: number | null;
+  /** Pressure-sensitive middle button (MX Ink) or null when unavailable. */
+  buttonPressure?: number | null;
   tipPressed: boolean;
   primaryPressed: boolean;
   secondaryPressed: boolean;
+  frontDoubleTap?: boolean;
+  backDoubleTap?: boolean;
+  systemPressed?: boolean;
+  docked?: boolean;
+  handedness?: "left" | "right" | "unknown";
+  deviceId?: string;
+  aimPosition?: readonly [number, number, number] | null;
+  aimOrientation?: readonly [number, number, number, number] | null;
+  gripPosition?: readonly [number, number, number] | null;
+  gripOrientation?: readonly [number, number, number, number] | null;
   pressure: number;
 };
 
@@ -149,11 +162,13 @@ export type ViroSpatialStylusSample = {
 export function subscribeSpatialStylus(
   listener: (sample: ViroSpatialStylusSample) => void
 ): () => void {
-  if (!isVisionOS() || !VRTVisionOSModule) return () => undefined;
-  const subscription = new NativeEventEmitter(VRTVisionOSModule)
-    .addListener("onSpatialStylus", (event: object) => {
-      listener(event as ViroSpatialStylusSample);
-    });
+  const onSample = (event: object) => listener(event as ViroSpatialStylusSample);
+  const subscription = isVisionOS() && VRTVisionOSModule
+    ? new NativeEventEmitter(VRTVisionOSModule).addListener("onSpatialStylus", onSample)
+    : Platform.OS === "android"
+      ? DeviceEventEmitter.addListener("ViroSpatialStylus", onSample)
+      : null;
+  if (!subscription) return () => undefined;
   let subscribed = true;
   return () => {
     if (!subscribed) return;
