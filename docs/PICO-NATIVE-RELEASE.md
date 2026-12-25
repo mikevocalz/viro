@@ -26,11 +26,30 @@ this manifest; its absence alone does not demonstrate a broken installation.
 The **PICO paired package** workflow builds a complete npm tarball for review.
 It runs on relevant pull requests against the explicitly pinned ViroCore commit
 in the workflow. A manual run accepts a different full 40-character ViroCore
-commit. Both paths use read-only repository permissions and upload build
-artifacts; neither publishes npm, changes the default branch, or creates a
-release. CI artifacts expire after 14 days, so they are review inputs rather than
+commit. Both paths upload build artifacts; neither publishes npm, changes the
+default branch, or creates a release. CI artifacts expire after 14 days, so they are review inputs rather than
 permanent dependency URLs. Promote the reviewed tarball through the project's
 normal release process before giving consumers a stable version to install.
+
+### Updating the committed libraries
+
+The repository also tracks the Android AARs and the iOS frameworks. To rebuild
+them, start the workflow by hand on a branch other than `main`, with
+`commit_libraries` on and the ViroCore commit to build:
+
+```bash
+gh workflow run pico-paired-package.yml --ref BRANCH \
+  -f virocore_commit=FULL_VIROCORE_COMMIT -f commit_libraries=true
+```
+
+After every build and check has passed, the `commit-libraries` job verifies the
+package again and pushes one commit to that branch with `ios/dist`, the two AARs
+and their provenance files. It is the only job with write access, and it refuses
+`main`. Open the pull request after that commit lands, because GitHub starts no
+checks for commits that a workflow pushes. The visionOS framework is in the npm
+package, but `.gitignore` leaves it out of the repository.
+
+### What the build does
 
 The build performs these steps:
 
