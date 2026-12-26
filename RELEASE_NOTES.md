@@ -1,5 +1,9 @@
 # Release Notes
 
+## Moyo fork 3.6.0 release candidate
+
+The JavaScript package and runtime version are aligned with a pinned ViroCore 3.6.0 candidate. Before tagging, rebuild and stage the paired native artifacts from this branch, verify their provenance and test a clean downstream install. Use the paired native package for visionOS.
+
 ## v3.6.0-moyo.0
 
 ReactVision 3.5.1 and 3.6.0 merged into the fork, on Expo SDK 59.0.7. Install the `viro-native` package from the paired build for the native changes: the libraries stored in the repository are still the 3.5 pair. On Vision Pro, reading the room's mesh no longer stops head and hand tracking.
