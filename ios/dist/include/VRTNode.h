@@ -50,8 +50,8 @@ extern const int k2DPointsPerSpatialUnit;
 
 - (instancetype)initWithBridge:(RCTBridge *)bridge;
 
-// Class method to update shader overrides for a specific material across all nodes
-+ (void)updateShaderOverridesForMaterial:(NSString *)materialName;
+// Copies one uniform of the registered material `source` to the copies nodes made of it. Main thread.
++ (void)updateUniform:(NSString *)uniformName ofMaterial:(NSString *)materialName source:(std::shared_ptr<VROMaterial>)source;
 
 @property (readwrite, nonatomic) std::shared_ptr<VRONode> node;
 @property (readwrite, nonatomic) std::shared_ptr<VROEventDelegateiOS> eventDelegate;
@@ -61,6 +61,9 @@ extern const int k2DPointsPerSpatialUnit;
 // Rendering properties
 @property (nonatomic, copy, nullable) NSArray<NSString *> *materials;
 @property (nonatomic, copy, nullable) NSArray<NSString *> *shaderOverrides;
+// Model material name (glTF `materials[].name`) to a registered material name, or an
+// array of them, merged into that material only.
+@property (nonatomic, copy, nullable) NSDictionary *materialOverrides;
 @property (nonatomic, copy, nullable) NSArray<NSNumber *> *position;
 @property (nonatomic, copy, nullable) NSArray<NSNumber *> *rotation;
 @property (nonatomic, copy, nullable) NSArray<NSNumber *> *scale;
@@ -102,6 +105,16 @@ extern const int k2DPointsPerSpatialUnit;
 
 // Animation object
 @property (nonatomic) VRTNodeAnimation *nodeAnimation;
+
+// The ViroGameLoopUtils animation commands: switch or stop this node's clip
+// without a React render. Delay and duration are milliseconds; a negative
+// duration keeps the clip's own.
+- (void)playAnimationCommand:(NSString *)name
+                        loop:(BOOL)loop
+                       delay:(float)delay
+                    duration:(float)duration
+                     restart:(BOOL)restart;
+- (void)stopAnimationCommand:(BOOL)reset;
 // Animation definition
 @property (readwrite, nonatomic) NSDictionary *animation;
 @property (nonatomic, copy) RCTDirectEventBlock onAnimationStartViro;
@@ -149,6 +162,20 @@ extern const int k2DPointsPerSpatialUnit;
 // Apply shader overrides to existing materials without replacing textures.
 // Clones materials and merges shader modifiers. Used for 3D models.
 - (void)applyShaderOverridesRecursive:(BOOL)recursive;
+
+// YES while shaderOverrides or materialOverrides names anything to merge.
+- (BOOL)hasMaterialMerges;
+
+// After a loaded model's `materials` change: merge them onto its meshes, or give the meshes their
+// own materials back when cleared, then apply the shader overrides again.
+- (void)reapplyModelMaterials;
+
+// Release the meshes' saved materials when a model is replaced.
+- (void)forgetModelMaterials;
+
+// Whether shaderOverrides reach the geometry of child nodes. A model's meshes are its children;
+// any other node's children are components of their own. NO unless a subclass says otherwise.
+- (BOOL)shaderOverridesReachChildren;
 
 // VROEventDelegateProtocol
 - (void) onHover:(int)source node:(std::shared_ptr<VRONode>)node isHovering:(bool)isHovering hoverLocation:(std::vector<float>)location;
