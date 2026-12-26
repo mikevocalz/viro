@@ -133,6 +133,51 @@ class IntegrityTests(unittest.TestCase):
         self.assertEqual((root / pico.APPLE).read_bytes(), b"new")
         pico.verify_contents(lambda path: (root / path).read_bytes() if path != "package.json" else self.files[path])
 
+    def native_checkout(self):
+        root = Path(self.temp.name) / "viro"
+        for path in pico.APPLE_FILES:
+            self.files[path] = path.encode()
+        self.files["ios/dist/include/New.h"] = b"new header"
+        self.files[pico.LEGACY_PROVENANCE] = b"{}"
+        self.files[pico.APPLE] = pico.json_bytes(
+            pico.apple_metadata(self.files.__getitem__, BRIDGE_SHA, CORE_SHA))
+        for path in [*pico.STAGED_FILES, "ios/dist/include/Dropped.h", "index.js"]:
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_bytes(b"old")
+        (root / pico.COMPATIBILITY).parent.mkdir(parents=True, exist_ok=True)
+        (root / pico.COMPATIBILITY).write_bytes(self.files[pico.COMPATIBILITY])
+        self.files["index.js"] = b"from the package"
+        return root
+
+    def test_staging_replaces_only_the_libraries(self):
+        root = self.native_checkout()
+        write_tar(self.archive, self.files)
+        pico.stage_native(root, self.archive, BRIDGE_SHA, CORE_SHA)
+        for path in [*pico.STAGED_FILES, *pico.APPLE_FILES, pico.APPLE, "ios/dist/include/New.h"]:
+            self.assertEqual((root / path).read_bytes(), self.files[path], path)
+        self.assertFalse((root / "ios/dist/include/Dropped.h").exists())
+        self.assertEqual((root / "index.js").read_bytes(), b"old")
+
+    def test_staging_refuses_other_sources_and_unsafe_entries_untouched(self):
+        root = self.native_checkout()
+        link = tarfile.TarInfo("package/ios/dist/include/Link.h")
+        link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        for extra, bridge, core, message in [
+                (None, CORE_SHA, CORE_SHA, "another Viro commit"),
+                (None, BRIDGE_SHA, BRIDGE_SHA, "another ViroCore commit"),
+                (link, BRIDGE_SHA, CORE_SHA, "Unexpected package entry"),
+                (tarfile.TarInfo("package/ios/dist/../../index.js"), BRIDGE_SHA, CORE_SHA,
+                 "Unexpected package entry")]:
+            write_tar(self.archive, self.files, extra)
+            with self.assertRaisesRegex(ValueError, message):
+                pico.stage_native(root, self.archive, bridge, core)
+        self.files[pico.APPLE_FILES[0]] = b"stale renderer"
+        write_tar(self.archive, self.files)
+        with self.assertRaisesRegex(ValueError, "Apple payload differs"):
+            pico.stage_native(root, self.archive, BRIDGE_SHA, CORE_SHA)
+        self.assertEqual((root / pico.RENDERER).read_bytes(), b"old")
+        self.assertTrue((root / "ios/dist/include/Dropped.h").exists())
+
     def test_native_pack_verifies_real_npm_layout(self):
         root = Path(self.temp.name) / "viro"
         for path in [pico.RENDERER, pico.BRIDGE, pico.COMPATIBILITY, *pico.APPLE_FILES]:
