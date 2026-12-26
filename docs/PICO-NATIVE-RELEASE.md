@@ -45,8 +45,9 @@ gh workflow run pico-paired-package.yml --ref BRANCH \
 After every build and check has passed, the `commit-libraries` job verifies the
 package again and pushes one commit to that branch with `ios/dist`, the two AARs
 and their provenance files. It is the only job with write access, and it refuses
-`main`. Open the pull request after that commit lands, because GitHub starts no
-checks for commits that a workflow pushes. The visionOS framework is in the npm
+`main`. GitHub holds the pull request's checks on a commit that a workflow
+pushes until someone with write access approves them, or pushes the next commit.
+The visionOS framework is in the npm
 package, but `.gitignore` leaves it out of the repository.
 
 ### What the build does
