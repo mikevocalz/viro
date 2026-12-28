@@ -68,6 +68,24 @@ public class HandUpdatePayloadTest {
         return joints;
     }
 
+    @Test
+    public void reportsOnlyValidSceneRotationsInXyzwOrder() {
+        float[] joints = leftHandOnly();
+        int o = HandJoints.jointOffset(HandJoints.LEFT_HAND_OFFSET, 1);
+        joints[o + HandJoints.ORIENTATION_Y] = 1f;
+        ReadableArray q = write(joints).getMap("left").getMap("wrist").getArray("orientation");
+        assertEquals(4, q.size());
+        assertEquals(0, q.getDouble(0), 1e-6);
+        assertEquals(Math.sqrt(0.5), q.getDouble(1), 1e-6);
+        assertEquals(0, q.getDouble(2), 1e-6);
+        assertEquals(Math.sqrt(0.5), q.getDouble(3), 1e-6);
+        joints[o + HandJoints.FLAGS] = HandJoints.FLAG_POSITION_VALID;
+        assertFalse(write(joints).getMap("left").getMap("wrist").hasKey("orientation"));
+        joints[o + HandJoints.FLAGS] = VALID;
+        joints[o + HandJoints.ORIENTATION_Y] = Float.NaN;
+        assertFalse(write(joints).getMap("left").getMap("wrist").hasKey("orientation"));
+    }
+
     private static JavaOnlyMap write(float[] joints) {
         JavaOnlyMap out = new JavaOnlyMap();
         HandUpdatePayload.write(joints, out, FACTORY);

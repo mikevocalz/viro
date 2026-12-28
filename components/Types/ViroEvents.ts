@@ -182,6 +182,8 @@ export type ViroErrorEvent = {
  * ============================================================================ */
 
 export type ViroJoint = {
+  /** Scene-space OpenXR quaternion [x,y,z,w] when valid on the Android map bridge. */
+  orientation?: [number, number, number, number];
   position: Viro3DPoint;
   /** Sphere radius representing finger pad size (meters). */
   radius: number;
