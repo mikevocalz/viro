@@ -194,9 +194,9 @@ public class HandUpdatePayloadTest {
         JavaOnlyMap out = new JavaOnlyMap();
         HandUpdatePayload.write(leftHandOnly(), out, counting);
 
-        // One map per hand plus one per joint; one position array per joint.
+        // One map per hand plus one per joint; valid rotations add a second array per joint.
         assertEquals(1 + 25, made[0]);
-        assertEquals(25, made[1]);
+        assertEquals(2 * 25, made[1]);
         assertEquals(2, keys(out).size());
 
         Object left = out.getMap("left");
@@ -207,6 +207,9 @@ public class HandUpdatePayloadTest {
         Object position = wrist.getArray("position");
         assertTrue(position instanceof JavaOnlyArray);
         assertFalse(position instanceof List);
+        Object orientation = wrist.getArray("orientation");
+        assertTrue(orientation instanceof JavaOnlyArray);
+        assertFalse(orientation instanceof List);
     }
 
     @Test
