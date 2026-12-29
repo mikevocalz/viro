@@ -68,6 +68,24 @@ public class HandUpdatePayloadTest {
         return joints;
     }
 
+    @Test
+    public void reportsOnlyValidSceneRotationsInXyzwOrder() {
+        float[] joints = leftHandOnly();
+        int o = HandJoints.jointOffset(HandJoints.LEFT_HAND_OFFSET, 1);
+        joints[o + HandJoints.ORIENTATION_Y] = 1f;
+        ReadableArray q = write(joints).getMap("left").getMap("wrist").getArray("orientation");
+        assertEquals(4, q.size());
+        assertEquals(0, q.getDouble(0), 1e-6);
+        assertEquals(Math.sqrt(0.5), q.getDouble(1), 1e-6);
+        assertEquals(0, q.getDouble(2), 1e-6);
+        assertEquals(Math.sqrt(0.5), q.getDouble(3), 1e-6);
+        joints[o + HandJoints.FLAGS] = HandJoints.FLAG_POSITION_VALID;
+        assertFalse(write(joints).getMap("left").getMap("wrist").hasKey("orientation"));
+        joints[o + HandJoints.FLAGS] = VALID;
+        joints[o + HandJoints.ORIENTATION_Y] = Float.NaN;
+        assertFalse(write(joints).getMap("left").getMap("wrist").hasKey("orientation"));
+    }
+
     private static JavaOnlyMap write(float[] joints) {
         JavaOnlyMap out = new JavaOnlyMap();
         HandUpdatePayload.write(joints, out, FACTORY);
@@ -176,9 +194,9 @@ public class HandUpdatePayloadTest {
         JavaOnlyMap out = new JavaOnlyMap();
         HandUpdatePayload.write(leftHandOnly(), out, counting);
 
-        // One map per hand plus one per joint; one position array per joint.
+        // One map per hand plus one per joint; valid rotations add a second array per joint.
         assertEquals(1 + 25, made[0]);
-        assertEquals(25, made[1]);
+        assertEquals(2 * 25, made[1]);
         assertEquals(2, keys(out).size());
 
         Object left = out.getMap("left");
@@ -189,6 +207,9 @@ public class HandUpdatePayloadTest {
         Object position = wrist.getArray("position");
         assertTrue(position instanceof JavaOnlyArray);
         assertFalse(position instanceof List);
+        Object orientation = wrist.getArray("orientation");
+        assertTrue(orientation instanceof JavaOnlyArray);
+        assertFalse(orientation instanceof List);
     }
 
     @Test
