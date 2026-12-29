@@ -14,7 +14,7 @@ import com.viro.core.ViroViewOpenXR.HandJoints;
  * {@link com.viro.core.ViroViewOpenXR.HandJointsListener} receives.
  *
  * The payload is {@code { left, right }}, each a {@code ViroHandJoints} map
- * (joint name to {@code { position: [x, y, z], radius }}) or null when that
+ * (joint name to {@code { position: [x, y, z], radius, orientation? }}) or null when that
  * hand is not tracked. A hand counts as tracked when the runtime reports it
  * active and every one of the 25 named joints has a valid position; a hand
  * with any joint missing is null rather than drawn with joints at the origin.
@@ -82,6 +82,22 @@ public final class HandUpdatePayload {
             WritableMap joint = factory.createMap();
             joint.putArray("position", position);
             joint.putDouble("radius", joints[o + HandJoints.RADIUS]);
+            int flags = (int) joints[o + HandJoints.FLAGS];
+            if ((flags & HandJoints.FLAG_ORIENTATION_VALID) != 0) {
+                float x = joints[o + HandJoints.ORIENTATION_X];
+                float y = joints[o + HandJoints.ORIENTATION_Y];
+                float z = joints[o + HandJoints.ORIENTATION_Z];
+                float w = joints[o + HandJoints.ORIENTATION_W];
+                double norm = Math.sqrt(x*x + y*y + z*z + w*w);
+                if (norm > 1e-6 && Double.isFinite(norm)) {
+                    WritableArray rotation = factory.createArray();
+                    rotation.pushDouble(x / norm);
+                    rotation.pushDouble(y / norm);
+                    rotation.pushDouble(z / norm);
+                    rotation.pushDouble(w / norm);
+                    joint.putArray("orientation", rotation);
+                }
+            }
             handMap.putMap(name, joint);
         }
         out.putMap(key, handMap);
