@@ -1,7 +1,7 @@
 {
   "sourceRepository": "mikevocalz/virocore",
-  "sourceCommit": "8b2d75bddd9af5a5bd6feeaea13e059a8e3f79be",
-  "sha256": "8d0a12851525400d00e807f925a1381925714fa54464f61b24fcc08d76b4e282",
+  "sourceCommit": "c9b46b32432291223d3783b4dc08d6e2ad97ec96",
+  "sha256": "fe1c68f96d22ebffdb03981dd6c0139f603826dc2282b61188f4cd5f8966cbc5",
   "packaging": "scripts/build-pico-package.py",
   "validation": "16KB arm64 ELF alignment verified; bridge compiled; no headset run."
 }

@@ -3,38 +3,38 @@
   "target": "pico",
   "package": {
     "name": "@reactvision/react-viro",
-    "version": "3.3.0-moyo.3"
+    "version": "3.6.0-moyo.0"
   },
   "renderer": {
     "path": "android/viro_renderer/viro_renderer-release.aar",
-    "sha256": "8d0a12851525400d00e807f925a1381925714fa54464f61b24fcc08d76b4e282",
+    "sha256": "fe1c68f96d22ebffdb03981dd6c0139f603826dc2282b61188f4cd5f8966cbc5",
     "sourceRepository": "mikevocalz/virocore",
-    "sourceCommit": "8b2d75bddd9af5a5bd6feeaea13e059a8e3f79be",
-    "classesSha256": "5297da6514a4f4c68fc7a5a0c96625bb10681d0d262558c425f99ac37e5e58a2"
+    "sourceCommit": "c9b46b32432291223d3783b4dc08d6e2ad97ec96",
+    "classesSha256": "93d6d3e5614a009b58987b1065d4126b00b8972b0a25e3177057142f20f1eaf7"
   },
   "bridge": {
     "path": "android/react_viro/react_viro-release.aar",
-    "sha256": "4942a3b1df3d9cf7e779cad54809b32d9f9ec10ca0bde77c9e813d5f7f6ce55f",
+    "sha256": "93e5b587884b1d92d03cc63defd11116c3526d1e7644631b2504c72dad4c7f7b",
     "sourceRepository": "mikevocalz/viro",
-    "sourceCommit": "40e16d6234b4b22c1b4ad64a198bb1a9a057cb7e",
-    "builtAgainstRendererSha256": "8d0a12851525400d00e807f925a1381925714fa54464f61b24fcc08d76b4e282"
+    "sourceCommit": "d99f85a6683c20b7480d4ba441c8f1fc5cdca26c",
+    "builtAgainstRendererSha256": "fe1c68f96d22ebffdb03981dd6c0139f603826dc2282b61188f4cd5f8966cbc5"
   },
   "compatibilityClasses": {
     "path": "android/viro_renderer/main-classes/viro-renderer-main-classes.jar",
     "sha256": "0fd74f75ba18b5b0a932c9df2bb26ff4c3d1ea780308d37d1fc63f55cf729c66",
-    "sourceCommit": "40e16d6234b4b22c1b4ad64a198bb1a9a057cb7e"
+    "sourceCommit": "d99f85a6683c20b7480d4ba441c8f1fc5cdca26c"
   },
   "build": {
-    "reactNativeVersion": "0.88.1",
+    "reactNativeVersion": "0.89.1",
     "arcoreVersion": "1.57.0",
-    "packageLockSha256": "e00a43b3bc79a451b705e936a8a10c115c0b75adc68e2b36f39e41b5f7211479",
-    "nodeVersion": "v26.13.0",
-    "npmVersion": "12.2.1",
+    "packageLockSha256": "1df09ce4f860ef65ab10ceb073add998a033f2a3dedb81fcc2f3da2df5e8f699",
+    "nodeVersion": "v24.24.0",
+    "npmVersion": "11.21.3",
     "renderer": {
       "repository": "mikevocalz/virocore",
-      "commit": "8b2d75bddd9af5a5bd6feeaea13e059a8e3f79be",
+      "commit": "c9b46b32432291223d3783b4dc08d6e2ad97ec96",
       "dirty": false,
-      "sha256": "8d0a12851525400d00e807f925a1381925714fa54464f61b24fcc08d76b4e282",
+      "sha256": "fe1c68f96d22ebffdb03981dd6c0139f603826dc2282b61188f4cd5f8966cbc5",
       "artifact": "viro_renderer-release.aar",
       "elf_alignment_verified": {
         "abi": "arm64-v8a",

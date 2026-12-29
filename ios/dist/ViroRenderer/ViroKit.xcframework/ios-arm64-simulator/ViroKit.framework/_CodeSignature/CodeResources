@@ -6,7 +6,7 @@
 	<dict>
 		<key>ARCoreCoreMLSemanticsResources.bundle/Info.plist</key>
 		<data>
-		v4egwdIN51ZDmJd8ywIIkzuZqHg=
+		KgFHDzmfROyLyc4Mmlkm39IULSw=
 		</data>
 		<key>ARCoreCoreMLSemanticsResources.bundle/tflite_model_53512071_fp16_quant.tflite</key>
 		<data>
@@ -14,7 +14,7 @@
 		</data>
 		<key>ARCoreResources.bundle/Info.plist</key>
 		<data>
-		z0RtgUqSFMItfnKjx1g4kuW1m7w=
+		MXk6Hc40ZV+Bl5GnYr3Txs8RiWA=
 		</data>
 		<key>ARCoreResources.bundle/Resources</key>
 		<data>
@@ -35,6 +35,10 @@
 		<key>Headers/VROARCamera.h</key>
 		<data>
 		w+HPW0pgKZFnt2Q3jTrAplPJzz4=
+		</data>
+		<key>Headers/VROARCaptureConditions.h</key>
+		<data>
+		6+PKl8ODi93Qt986V3DhtVUHHW8=
 		</data>
 		<key>Headers/VROARConstraintMatcher.h</key>
 		<data>
@@ -70,7 +74,7 @@
 		</data>
 		<key>Headers/VROARFrame.h</key>
 		<data>
-		+wSuSoaHHbHmOFcwsf8J9krPq1E=
+		X6IB+Ao5+oQRhFTZUyB1c1Nz56s=
 		</data>
 		<key>Headers/VROARFrameInertial.h</key>
 		<data>
@@ -78,7 +82,7 @@
 		</data>
 		<key>Headers/VROARFrameiOS.h</key>
 		<data>
-		83kJihJx5dV7qSk/J2mwtQItU34=
+		oBRjklAHkGVdLTtWuIhnmJg3uQw=
 		</data>
 		<key>Headers/VROARHitTestResult.h</key>
 		<data>
@@ -146,15 +150,15 @@
 		</data>
 		<key>Headers/VROARSession.h</key>
 		<data>
-		5zCDcFP1g85lXhae/vDn23ymkj0=
+		0yAFNvTzWU++3Q37NSX9RRZN+4s=
 		</data>
 		<key>Headers/VROARSessionRecorderIOS.h</key>
 		<data>
-		brU4Utu3qRK5+8BYNpUJjL9hsOg=
+		5p1RAUpdiQPLEfld71FhChi048g=
 		</data>
 		<key>Headers/VROARSessioniOS.h</key>
 		<data>
-		R+bmL4Z5rJizKnoxcSna7KUxOuo=
+		Jub1i0sgh1LCF2t0tprKsDWX9jA=
 		</data>
 		<key>Headers/VROARShadow.h</key>
 		<data>
@@ -218,11 +222,11 @@
 		</data>
 		<key>Headers/VROAudioPlayerStreamiOS.h</key>
 		<data>
-		iPyBYDB1wA2IWh+sPJMSXh3sRn8=
+		A67E5Al3RXvv8ggMagpriLQIlYU=
 		</data>
 		<key>Headers/VROAudioPlayeriOS.h</key>
 		<data>
-		tpjIkKLB93KiLUnHbswHnz8FBFk=
+		X66jz2d1brtU8R9asjnalPOTNxQ=
 		</data>
 		<key>Headers/VROBillboardConstraint.h</key>
 		<data>
@@ -290,7 +294,7 @@
 		</data>
 		<key>Headers/VROChoreographer.h</key>
 		<data>
-		GaUTq/Vm38hCBk3w3EQar30tF2w=
+		9m3aTA9m4Pr8CRxVarF8V8W0L1A=
 		</data>
 		<key>Headers/VROCloudAnchorProviderARCore.h</key>
 		<data>
@@ -322,7 +326,7 @@
 		</data>
 		<key>Headers/VRODriver.h</key>
 		<data>
-		P+r0a87QJlYZjhSsFr58s4Nvapc=
+		FoDi3IcyxUEUnxOh1cu6GM2/QmU=
 		</data>
 		<key>Headers/VRODynamicGeometry.h</key>
 		<data>
@@ -406,7 +410,7 @@
 		</data>
 		<key>Headers/VROGeometry.h</key>
 		<data>
-		UG8Z3ldmCnU9VnaO+clCDoDduys=
+		GvAFqHw1dO5NVA1QWxlJ9/K/Y4w=
 		</data>
 		<key>Headers/VROGeometryElement.h</key>
 		<data>
@@ -458,7 +462,7 @@
 		</data>
 		<key>Headers/VROInputControllerBase.h</key>
 		<data>
-		QhFwmjPnn1DoR/ZwQjwAQO8DmMg=
+		2RQNafW73q7JZGmZE2VQ499+mQE=
 		</data>
 		<key>Headers/VROInputControllerCardboardiOS.h</key>
 		<data>
@@ -466,7 +470,7 @@
 		</data>
 		<key>Headers/VROInputPresenter.h</key>
 		<data>
-		XZfGHhcLC5Tjqoto+Om8/58Pql0=
+		izczDsscAKs7gROvV9qTffU4cKg=
 		</data>
 		<key>Headers/VROInputPresenterCardboardiOS.h</key>
 		<data>
@@ -494,11 +498,11 @@
 		</data>
 		<key>Headers/VROLog.h</key>
 		<data>
-		OqdZtyQAoQu2ng+SFpD+VuJbhrE=
+		2pqOcSQra0iwerT9yh/w45OD/Uc=
 		</data>
 		<key>Headers/VROMaterial.h</key>
 		<data>
-		6rdpX+I/fsOeUSbQzYuvokinKjU=
+		/Xzdr0UzJJuchkl2G1XvJlLsvFo=
 		</data>
 		<key>Headers/VROMaterialAnimation.h</key>
 		<data>
@@ -534,7 +538,7 @@
 		</data>
 		<key>Headers/VROMorpher.h</key>
 		<data>
-		2chL6hi4rtVmDmUiznIbNeAzDm4=
+		GfL/RrJVAkjlf8ygA5ZJc0pfSHc=
 		</data>
 		<key>Headers/VRONitroCanvasLookup.h</key>
 		<data>
@@ -546,7 +550,7 @@
 		</data>
 		<key>Headers/VRONode.h</key>
 		<data>
-		WCiKF/qp538cs4HlV/DXKC+1ecs=
+		qu/Mt6XHDUCB5AXhCVZ+K1/PV0w=
 		</data>
 		<key>Headers/VRONodeCamera.h</key>
 		<data>
@@ -626,7 +630,7 @@
 		</data>
 		<key>Headers/VROPlatformUtil.h</key>
 		<data>
-		oHnoG8WYOLeV4ehcRY92CY5cTYU=
+		VRp+7Z/TcHmL3h3Mo11xDi2U4zc=
 		</data>
 		<key>Headers/VROPolygon.h</key>
 		<data>
@@ -638,7 +642,7 @@
 		</data>
 		<key>Headers/VROPortal.h</key>
 		<data>
-		/zo7TjQdpgyQgLgkeszH+Tm6UoE=
+		axijTJo4pGgi4SMFpjYxLzerUNk=
 		</data>
 		<key>Headers/VROPortalDelegate.h</key>
 		<data>
@@ -682,7 +686,7 @@
 		</data>
 		<key>Headers/VRORenderContext.h</key>
 		<data>
-		HoXKSnCKD57dljQRww7YmeTIiBU=
+		0XIqeOu2ccWl45EQ/ELyzwcpGDg=
 		</data>
 		<key>Headers/VRORenderDelegate.h</key>
 		<data>
@@ -724,6 +728,10 @@
 		<data>
 		wVVgQtL+hLg2vwp32Xi3/bI1gq0=
 		</data>
+		<key>Headers/VRORiveContent.h</key>
+		<data>
+		sCsTBHRmbR8vjauYF9jubb1vfI4=
+		</data>
 		<key>Headers/VROScene.h</key>
 		<data>
 		YFi8H2wXoltEAgXj1HAVbXmlvlc=
@@ -746,7 +754,7 @@
 		</data>
 		<key>Headers/VROShaderProgram.h</key>
 		<data>
-		arbVKMpd/FVmgyqSBvoSuIJBYM4=
+		GUS1Kx4gT67F8lyOW735EsAItW0=
 		</data>
 		<key>Headers/VROShapeUtils.h</key>
 		<data>
@@ -786,7 +794,7 @@
 		</data>
 		<key>Headers/VROSoundDataGVR.h</key>
 		<data>
-		eHryjxAbjlcl2zan/snFWXCp6nM=
+		4kogt8n3GPcg/AE6qr7X8o0O9oE=
 		</data>
 		<key>Headers/VROSoundDelegate.h</key>
 		<data>
@@ -802,7 +810,7 @@
 		</data>
 		<key>Headers/VROSoundGVR.h</key>
 		<data>
-		onECxTohQlLGmackTdQ5NUbAYrM=
+		anBOxWT4qyfjG89AJ/Bc1WOKpSI=
 		</data>
 		<key>Headers/VROSparseBitSet.h</key>
 		<data>
@@ -922,7 +930,7 @@
 		</data>
 		<key>Headers/VROUniform.h</key>
 		<data>
-		VRzIlA2ClrhjUg+kEe4n3ec/JcI=
+		6KfhxXoBMEKAWgYyhjLVWAYw7JE=
 		</data>
 		<key>Headers/VROVPSAnchorNode.h</key>
 		<data>
@@ -2066,7 +2074,7 @@
 		</data>
 		<key>Info.plist</key>
 		<data>
-		+QW+Zep7/wrj3wcoXbZJMKY4Bc0=
+		Ws9mQQ0p3V9g7UQC3fejwjg9PTc=
 		</data>
 		<key>Modules/module.modulemap</key>
 		<data>
@@ -2074,7 +2082,7 @@
 		</data>
 		<key>Shaders.dat</key>
 		<data>
-		IkB0kNc0wqwvoFgIHJnX5YZ3wnU=
+		6SrAgadGMEPgRWKP7WACkOHfRvE=
 		</data>
 		<key>blank.png</key>
 		<data>
@@ -2347,7 +2355,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			GTq5Wvr1RrxDPQGp14ebw+k2pxKoRUJO5Vx2nVVYhrY=
+			1Z9V6iy5Llz/OWVEYNAt0EF18RgFbSozGvP3ZJOFyck=
 			</data>
 		</dict>
 		<key>ARCoreCoreMLSemanticsResources.bundle/tflite_model_53512071_fp16_quant.tflite</key>
@@ -2361,7 +2369,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			D/pG/0ZPFOxthNzM1DnO5l9JBOsBh4PJD39ivZkI+Zs=
+			tY493xt03oK9pxCwN8BofxlmjN9EMd+BaMmxosalLmQ=
 			</data>
 		</dict>
 		<key>ARCoreResources.bundle/Resources</key>
@@ -2397,6 +2405,13 @@
 			<key>hash2</key>
 			<data>
 			/Y7q0VVreSLFY3T/ub2Vm6w+tMNSBiyNDfen0taR/sU=
+			</data>
+		</dict>
+		<key>Headers/VROARCaptureConditions.h</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			gT5R/cwI2feaDjAfMxE6IMfOorYM2E42xu8OZ7gW5/E=
 			</data>
 		</dict>
 		<key>Headers/VROARConstraintMatcher.h</key>
@@ -2459,7 +2474,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			QZlywgEfiqeX+PvxuqFWdGIBouKXNxy74z4ToLpN2ek=
+			UsG2cvJKfghneqUfoC/vVeEGbwMKWjcFGKF7S87AocI=
 			</data>
 		</dict>
 		<key>Headers/VROARFrameInertial.h</key>
@@ -2473,7 +2488,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			hVYwWsSWKPT4cfUibh0fLI7AQg7WYpAWJ69s1+q4NOk=
+			Qs3t3Y/77t+KM4N8Y28aiszjaWHUS2ALbdfaKhS5i8s=
 			</data>
 		</dict>
 		<key>Headers/VROARHitTestResult.h</key>
@@ -2592,21 +2607,21 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			qsEtpNZJ0InvW7ozUASOijqRJ0vkClWD+rnzVaXaEns=
+			psCdKCsdmcmT8+Tah1kf6l4qWIReRhaSw1akvzv7WSI=
 			</data>
 		</dict>
 		<key>Headers/VROARSessionRecorderIOS.h</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			IJKSlBwNHmxxJPcIsjFcXKxWQx7mJJYMF61cmzkq7QA=
+			u7+mkK/YPcXfxa27xaBhokmyIxtpnWP/RU4PQA/KPvs=
 			</data>
 		</dict>
 		<key>Headers/VROARSessioniOS.h</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			i4uA2/PirjrBJM8mm2wmgx42AjhoHEIJZ1pB9MOcNeA=
+			ejRlVVPmSSsalp3MncbpEr9yHdUIMAVBNdwv8Xhsckk=
 			</data>
 		</dict>
 		<key>Headers/VROARShadow.h</key>
@@ -2718,14 +2733,14 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			yRc4Hs1wZ1/lkyyHofeNCNQgLmcuHPUTwqHD9kaiwnM=
+			CYVCRX/ew8SouA3HegbDzdGzLU3290DWlouYoIcSHNk=
 			</data>
 		</dict>
 		<key>Headers/VROAudioPlayeriOS.h</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			vd41Xd8lvJWQixCw0kO70fazq/aWoihcWp1+vDHqfjs=
+			chL0lYJyH4+z+LOkcoWLC32taT0aZIYlg35VXUk6E7o=
 			</data>
 		</dict>
 		<key>Headers/VROBillboardConstraint.h</key>
@@ -2844,7 +2859,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			GqxnfKrGNlKjKSn9Qoh2jbrASwGmRbbYOHUmUDDs1Ik=
+			Y7kXHKpYB4tchMybfXVqiB+nydh9DcCh6YbrmbwmNEs=
 			</data>
 		</dict>
 		<key>Headers/VROCloudAnchorProviderARCore.h</key>
@@ -2900,7 +2915,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			taBQgq5w3oAYKeZrQNCY71Pe2Rwk01H13A18uzWcu1Q=
+			JJSXSla+GObzjqGHmmgMXCNDBe2JPoMhDGOhRrG5w7Y=
 			</data>
 		</dict>
 		<key>Headers/VRODynamicGeometry.h</key>
@@ -3047,7 +3062,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			WtO5Lu6ggd1Jz4mK3a0uosImV3MfxvUepTWjVCfM4mo=
+			CNgXbjFy3nDMiDLliZkCkXEJuv3C25+vw+Y5OG+PWYE=
 			</data>
 		</dict>
 		<key>Headers/VROGeometryElement.h</key>
@@ -3138,7 +3153,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			Ar2eiA+JfX9Ni2/f+TTFXBM1iAtHo4tTFYsh7QlsWaI=
+			sQz9V3YS7L3vihB5pWoodZ1iHVWHZGlexbJfveWwwWg=
 			</data>
 		</dict>
 		<key>Headers/VROInputControllerCardboardiOS.h</key>
@@ -3152,7 +3167,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			GGCU7tuMoaYJdA51ZqhLBZjURdz/i+bHWTWmi81wWng=
+			LPLNjpp+BaZbIVQZfj3o6iAQ7GNe5blQBkQZpel25DU=
 			</data>
 		</dict>
 		<key>Headers/VROInputPresenterCardboardiOS.h</key>
@@ -3201,14 +3216,14 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			Ttm/e92bVQn8yasfakAstZStT+Fup9biOTzKMmmwvsg=
+			Mal2d2H7FVYS6Ywa/h7BWISi/yxJDEjCvEmjfISOU7w=
 			</data>
 		</dict>
 		<key>Headers/VROMaterial.h</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			ewyCN370RHn2Lg1br3pSKwPaPhfn+r23sQNd3jdWdcU=
+			aLr8cejcPkhzw8XIZydElh/UJuKFm++H8uBT8/X+dZs=
 			</data>
 		</dict>
 		<key>Headers/VROMaterialAnimation.h</key>
@@ -3271,7 +3286,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			C+E0hIfRWWZmGV9aBge+EksUsiZur1Hp+VGz2MHRXzY=
+			FcfVg2julC9paxlcl8PYVRcvGPjjYuRV0uQhnu1qU9A=
 			</data>
 		</dict>
 		<key>Headers/VRONitroCanvasLookup.h</key>
@@ -3292,7 +3307,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			zxz4or8LjeQfUgg6EvEbmpO2VZKcIS+G4+jDl93jTec=
+			OZ83usRmvG/uTBbMnKZZtUPgPTQ0GAuwjqSEjmkDyvg=
 			</data>
 		</dict>
 		<key>Headers/VRONodeCamera.h</key>
@@ -3432,7 +3447,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			zZiEQedu3mr/fiYwKgVSDG6KYvvSMo5bvgJeVelwbIo=
+			HvgolN1PZUcjHVq+CWuC62buHeLRVUVBdSQ3oAo2bVA=
 			</data>
 		</dict>
 		<key>Headers/VROPolygon.h</key>
@@ -3453,7 +3468,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			NxJtx/DxJiVLgG5nh8kByL2KolnWFKbPn3XNWnCRfdc=
+			zlAGhmSiHRTcS4JqiCs3OPrZT0Gl+37n5+RLvSdo9lc=
 			</data>
 		</dict>
 		<key>Headers/VROPortalDelegate.h</key>
@@ -3530,7 +3545,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			Jr2QIhawslHYxSDdWn716M7wzmK7wwaog8poq7CfwYc=
+			QTyvnC8dqTBeTFj/Oe6D5E69FO4LJJ/yNuthpu+A11Y=
 			</data>
 		</dict>
 		<key>Headers/VRORenderDelegate.h</key>
@@ -3603,6 +3618,13 @@
 			S89wXMWJGSnQ8QcBYUVEpn24e0bgt2BenshMWq7khDE=
 			</data>
 		</dict>
+		<key>Headers/VRORiveContent.h</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			g0NQKp4+ucJLgP3qWcQ8qNQ57P8Ff4oatcE1+rANfz0=
+			</data>
+		</dict>
 		<key>Headers/VROScene.h</key>
 		<dict>
 			<key>hash2</key>
@@ -3642,7 +3664,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			QPqsY/bZ0w8n+9G5cQCgq3vgXeevUy9FICO8fY7czLk=
+			KZhFR4aspwySkTZFhZVzORPRIE8du97ZP3T0JNdRQNM=
 			</data>
 		</dict>
 		<key>Headers/VROShapeUtils.h</key>
@@ -3712,7 +3734,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			7MA/sDww/Meun6tugmaw0uP2LqZDDDVArxw/so7303o=
+			/ID0V3bv2Ni0pRy0pJjBxZb9lwvGzOp3MNbDfusJ42A=
 			</data>
 		</dict>
 		<key>Headers/VROSoundDelegate.h</key>
@@ -3740,7 +3762,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			9K1wH913QzddhU6vNBO/qL8rWLIjzT1y2Cb62kUguvQ=
+			tW47efmxvrEZ8a0xL5S2HHOxhyIY6lkbtsZmkvXiisA=
 			</data>
 		</dict>
 		<key>Headers/VROSparseBitSet.h</key>
@@ -3950,7 +3972,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			Mr/xcO9dNdJONDt8LxccnpzKbnEur2H1uL9wGcjeEZI=
+			S4CniDILPlSKjWaRzQqI+XwUO+uFrqk5tXzBSxhGKBo=
 			</data>
 		</dict>
 		<key>Headers/VROVPSAnchorNode.h</key>
@@ -5959,7 +5981,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			3TijvEG2Fcdv/oq9bEZtCBIWVNMgWEx7JsGVechdkaM=
+			MeQXtFntbzn4S0RotXgQHXJ4tfI6APxfsnincC2uzHI=
 			</data>
 		</dict>
 		<key>blank.png</key>

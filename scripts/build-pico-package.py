@@ -10,7 +10,7 @@ import argparse
 import hashlib
 import io
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
@@ -132,7 +132,9 @@ def verify_contents(read, expected_manifest=None):
     return manifest
 
 
-APPLE = "ios/dist/ios-build.json"
+APPLE_DIST = "ios/dist"
+APPLE = f"{APPLE_DIST}/ios-build.json"
+STAGED_FILES = (RENDERER, BRIDGE, MANIFEST, LEGACY_PROVENANCE)
 APPLE_FILES = [
     *(f"ios/dist/ViroRenderer/ViroKit.xcframework/{s}/ViroKit.framework/ViroKit"
       for s in ("ios-arm64", "ios-arm64-simulator")),
@@ -190,6 +192,39 @@ def pack_native(root, android_package, core, output):
         (output / "ios-build.json").write_bytes(json_bytes(apple))
         (output / "native-artifacts.json").write_bytes(json_bytes(manifest))
         packed.replace(output / name)
+
+
+def stage_native(root, package_path, bridge, core):
+    """Replace the tracked libraries with those of a verified native package, for a commit."""
+    with tarfile.open(package_path, "r:gz") as archive:
+        files = {}
+        for entry in archive.getmembers():
+            path = PurePosixPath(entry.name)
+            relative = PurePosixPath(*path.parts[1:]).as_posix()
+            if relative not in STAGED_FILES and not relative.startswith(APPLE_DIST + "/"):
+                continue
+            require(entry.isfile() and path.parts[0] == "package" and ".." not in path.parts
+                    and relative not in files, f"Unexpected package entry: {entry.name}")
+            files[relative] = archive.extractfile(entry).read()
+    missing = [p for p in (*STAGED_FILES, APPLE) if p not in files]
+    require(not missing, f"Package lacks {missing}")
+    manifest = verify_package(package_path, expected_apple=json.loads(files[APPLE]))
+    require(manifest["bridge"]["sourceCommit"] == bridge, "Package was built from another Viro commit")
+    require(manifest["renderer"]["sourceCommit"] == core, "Package was built from another ViroCore commit")
+    # Neither is rebuilt here, so the checkout has to hold the ones the package was built with.
+    require(sha256((root / COMPATIBILITY).read_bytes()) == manifest["compatibilityClasses"]["sha256"],
+            "Compatibility JAR differs from the package's")
+    if "arcoreClient" in manifest:
+        client = root / manifest["arcoreClient"]["path"]
+        require(client.is_file() and sha256(client.read_bytes()) == manifest["arcoreClient"]["sha256"],
+                "The renderer needs another ARCore client; run "
+                f"scripts/vendor-arcore-client.py {manifest['build']['arcoreVersion']} first")
+    # Whole directory, so a header the new build dropped does not survive.
+    shutil.rmtree(root / APPLE_DIST)
+    for relative, data in files.items():
+        (root / relative).parent.mkdir(parents=True, exist_ok=True)
+        (root / relative).write_bytes(data)
+    return manifest
 
 
 def verify_package(package_path, expected_manifest=None, expected_apple=None):
@@ -418,6 +453,10 @@ def main():
     native.add_argument("--out", type=Path, required=True)
     build.add_argument("--sync-arcore-client", action="store_true",
                        help="Vendor the exact pinned renderer's ARCore client in this dedicated checkout")
+    stage = commands.add_parser("stage-native", help="Replace the tracked libraries with a verified native package's")
+    stage.add_argument("package", type=Path)
+    stage.add_argument("--viro-commit", required=True)
+    stage.add_argument("--virocore-commit", required=True)
     verify = commands.add_parser("verify", help="Verify both AARs and provenance in an existing npm tarball")
     verify.add_argument("package", type=Path)
     args = parser.parse_args()
@@ -426,6 +465,8 @@ def main():
             build_package(ROOT, args.virocore, args.virocore_commit, args.out, args.sync_arcore_client)
         elif args.command == "pack-native":
             pack_native(ROOT, args.android_package, args.virocore_commit, args.out.resolve())
+        elif args.command == "stage-native":
+            stage_native(ROOT, args.package, args.viro_commit, args.virocore_commit)
         else:
             manifest = verify_package(args.package)
             print(f"Verified pair: renderer {manifest['renderer']['sourceCommit']} / "
