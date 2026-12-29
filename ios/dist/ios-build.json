@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "viroCommit": "d99f85a6683c20b7480d4ba441c8f1fc5cdca26c",
-  "virocoreCommit": "c9b46b32432291223d3783b4dc08d6e2ad97ec96",
+  "viroCommit": "e3c2274717236f65bd31f91750afa74e5bba62e0",
+  "virocoreCommit": "badac538c4923fa5369b77904519af066d712f82",
   "sha256": {
-    "ios/dist/ViroRenderer/ViroKit.xcframework/ios-arm64/ViroKit.framework/ViroKit": "f11c1c1efeefe7f056b07b687b1650b30c556bdb16ef214b5dafc6db4c73c05b",
-    "ios/dist/ViroRenderer/ViroKit.xcframework/ios-arm64-simulator/ViroKit.framework/ViroKit": "0fc1783873aaf79cd630f66c1501d2df118ed8540fc40306bccec35470267d93",
+    "ios/dist/ViroRenderer/ViroKit.xcframework/ios-arm64/ViroKit.framework/ViroKit": "bb6e291230cea25d9f95adec270a668b2703b37acd74c36e4a6a652985f0dd29",
+    "ios/dist/ViroRenderer/ViroKit.xcframework/ios-arm64-simulator/ViroKit.framework/ViroKit": "e2afa683e44c58f243aba9b98e22f3bcd28236c0f68876ecfc8e90cc987f11d2",
     "ios/dist/lib/ViroReact.xcframework/ios-arm64/libViroReact.a": "ae5becf0a0e633d9cb4f825b185110fe31e3dc513cbd26502fb920be6feb8201",
     "ios/dist/lib/ViroReact.xcframework/ios-arm64-simulator/libViroReact.a": "3a7a8ffdbb1c6f4951d4dc099b62b34fdbabaeeacd7c62bf8cb602835c2f394e",
-    "ios/dist/ViroRendererVisionOS/ViroKit.xcframework/xros-arm64/libViroKitVisionOS.a": "8be6d48626151f3390781a332994905313a284a1138ad445f0b144c65f526b6c",
+    "ios/dist/ViroRendererVisionOS/ViroKit.xcframework/xros-arm64/libViroKitVisionOS.a": "9f86697976aa0085eee7e881cf2555f0e22a19f3f9a23d088c53bed0739b8fd3",
     "ios/dist/ViroRendererVisionOS/ViroKit.xcframework/xros-arm64/Headers/ViroKit/ViroKit.h": "f22ff9063c79a995a2e205cbe161319cdd21894e3f7dfc91aef585be526fe85f",
-    "ios/dist/ViroRendererVisionOS/ViroKit.xcframework/xros-arm64_x86_64-simulator/libViroKitVisionOS.a": "2216012e56d748182e6b50c81e36c76650076a1883d82e99bf783f4d92464e02",
+    "ios/dist/ViroRendererVisionOS/ViroKit.xcframework/xros-arm64_x86_64-simulator/libViroKitVisionOS.a": "42768591ad295bfb761e66caf5094e760ae2e9d0fc7766c197080248c889ad34",
     "ios/dist/ViroRendererVisionOS/ViroKit.xcframework/xros-arm64_x86_64-simulator/Headers/ViroKit/ViroKit.h": "f22ff9063c79a995a2e205cbe161319cdd21894e3f7dfc91aef585be526fe85f",
     "ios/dist/ViroRendererVisionOS/ViroShadersSource.txt": "ffffcf932f27674a91dccd4de7bb7ba63a40918dd938911d1f32e6c766e3fc65"
   }

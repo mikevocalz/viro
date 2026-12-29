@@ -35,7 +35,7 @@ permissions:
 
 env:
   # PRs build this reviewed source snapshot; dispatches require an explicit SHA.
-  VIROCORE_COMMIT: ${{ inputs.virocore_commit || 'c9b46b32432291223d3783b4dc08d6e2ad97ec96' }}
+  VIROCORE_COMMIT: ${{ inputs.virocore_commit || 'badac538c4923fa5369b77904519af066d712f82' }}
 
 jobs:
   checks:
@@ -181,7 +181,8 @@ jobs:
 
   native-package:
     needs: package
-    runs-on: ${{ inputs.mac_runner || 'macos-26' }}
+    # PRs use the Intel runner proven by the stored-library rebuild; dispatches can still select either runner.
+    runs-on: ${{ inputs.mac_runner || 'macos-26-intel' }}
     # The Rive runtimes for four Apple targets come first when no cache holds them.
     timeout-minutes: 240
     defaults:
