@@ -28,6 +28,7 @@ import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
+import com.facebook.react.bridge.ReadableArray;
 import com.facebook.react.bridge.ReadableMap;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.bridge.UIManager;
@@ -210,6 +211,62 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
         }
     }
 
+    /**
+     * Bind an SPD1 expression-deform basis to a registered pass. Same URI
+     * fetch path as the splat source; resolves once native has the bytes
+     * (upload happens on the render thread once the source is staged).
+     */
+    @ReactMethod
+    public void bindBasis(final String id, final String uri, final Promise promise) {
+        if (!LIBRARY_LOADED) {
+            promise.reject("ENO_LIB", "libsplat_pass.so not present in this build");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    byte[] bytes = fetchSourceBytes(getReactApplicationContext(), uri);
+                    if (bytes == null || bytes.length == 0) {
+                        promise.reject("EBIND", "empty basis source");
+                        return;
+                    }
+                    nativeBindBasis(id, bytes);
+                    promise.resolve(null);
+                } catch (Throwable t) {
+                    promise.reject("EBIND", "ViroSplatPass: basis fetch failed: " + t.getMessage(), t);
+                }
+            }
+        }, "ViroSplatPass-basis").start();
+    }
+
+    /**
+     * One frame of expression coefficients (rig order, ≤256 floats).
+     * Called per frame while the persona speaks — memcpy into a pending
+     * slot; the render thread owns the SSBO upload.
+     */
+    @ReactMethod
+    public void setExpression(String id, ReadableArray coeffs) {
+        if (!LIBRARY_LOADED || coeffs == null) return;
+        final int n = Math.min(coeffs.size(), 256);
+        if (n <= 0) return;
+        float[] f = new float[n];
+        for (int i = 0; i < n; i++) {
+            f[i] = (float) coeffs.getDouble(i);
+        }
+        nativeSetExpression(id, f);
+    }
+
+    /**
+     * True once a worker-sorted draw order is resident on the GPU — the
+     * pass's first correctly-ordered frame. JS polls this so the loader
+     * drops exactly when the persona appears (never unsorted).
+     */
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    public boolean isSplatSorted(String id) {
+        if (!LIBRARY_LOADED) return false;
+        return nativeIsSorted(id);
+    }
+
     @ReactMethod(isBlockingSynchronousMethod = true)
     public int splatCount(String id) {
         if (!LIBRARY_LOADED) return 0;
@@ -235,7 +292,10 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
                                               boolean has4D,
                                               byte[] spzBytes);
     private static native void   nativeDetach(String id);
+    private static native void   nativeBindBasis(String id, byte[] bytes);
+    private static native void   nativeSetExpression(String id, float[] coeffs);
     private static native int    nativeSplatCount(String id);
+    private static native boolean nativeIsSorted(String id);
     private static native double nativeLastFrameMs(String id);
     private static native int    nativeDroppedFrames(String id);
     private static native String nativeDeviceProfile();
