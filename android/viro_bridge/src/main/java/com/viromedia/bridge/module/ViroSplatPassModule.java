@@ -31,7 +31,7 @@ import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.ReadableMap;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.bridge.UIManager;
-import com.facebook.react.fabric.FabricUIManager;
+import com.facebook.react.bridge.UiThreadUtil;
 import com.facebook.react.uimanager.UIManagerHelper;
 import com.facebook.react.module.annotations.ReactModule;
 import com.viro.core.Renderer;
@@ -119,41 +119,45 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
                     promise.reject("EFETCH", "ViroSplatPass: failed to fetch source: " + t.getMessage(), t);
                     return;
                 }
-                getReactApplicationContext().runOnUiQueueThread(new Runnable() {
+                // Resolve on the main Looper directly — addUIBlock only runs
+                // when a mount batch flushes, so a second registration can
+                // starve forever on an idle tree.
+                UiThreadUtil.runOnUiThread(new Runnable() {
                     @Override public void run() {
                         UIManager uiManager = UIManagerHelper.getUIManager(getReactApplicationContext(), sceneNavTag);
                         if (uiManager == null) {
                             promise.reject("ENO_UI", "UIManager not available");
                             return;
                         }
-                        ((FabricUIManager) uiManager).addUIBlock(new com.facebook.react.fabric.interop.UIBlock() {
-                            @Override
-                            public void execute(com.facebook.react.fabric.interop.UIBlockViewResolver viewResolver) {
-                                View view = viewResolver.resolveView(sceneNavTag);
-                                if (!(view instanceof VRT3DSceneNavigator)) {
-                                    promise.reject("ENO_VIEW", "view is not a VRT3DSceneNavigator");
-                                    return;
-                                }
-                                VRT3DSceneNavigator nav = (VRT3DSceneNavigator) view;
-                                Renderer renderer = nav.getViroView() != null ? nav.getViroView().getRenderer() : null;
-                                if (renderer == null) {
-                                    promise.reject("ENO_RENDERER", "scene navigator has no active renderer");
-                                    return;
-                                }
-                                long choreoRef = renderer.getChoreographerRef();
-                                if (choreoRef == 0) {
-                                    promise.reject("ENO_CHOREO", "renderer has no choreographer");
-                                    return;
-                                }
-                                try {
-                                    String id = nativeAttach(choreoRef, uri, format, maxSplats, priority, has4D, spzBytes);
-                                    promise.resolve(id);
-                                } catch (Throwable t) {
-                                    renderer.releaseChoreographerRef(choreoRef);
-                                    promise.reject("EATTACH", t.getMessage(), t);
-                                }
-                            }
-                        });
+                        View view;
+                        try {
+                            view = uiManager.resolveView(sceneNavTag);
+                        } catch (Throwable t) {
+                            promise.reject("ENO_VIEW", "view is not a VRT3DSceneNavigator");
+                            return;
+                        }
+                        if (!(view instanceof VRT3DSceneNavigator)) {
+                            promise.reject("ENO_VIEW", "view is not a VRT3DSceneNavigator");
+                            return;
+                        }
+                        VRT3DSceneNavigator nav = (VRT3DSceneNavigator) view;
+                        Renderer renderer = nav.getViroView() != null ? nav.getViroView().getRenderer() : null;
+                        if (renderer == null) {
+                            promise.reject("ENO_RENDERER", "scene navigator has no active renderer");
+                            return;
+                        }
+                        long choreoRef = renderer.getChoreographerRef();
+                        if (choreoRef == 0) {
+                            promise.reject("ENO_CHOREO", "renderer has no choreographer");
+                            return;
+                        }
+                        try {
+                            String id = nativeAttach(choreoRef, uri, format, maxSplats, priority, has4D, spzBytes);
+                            promise.resolve(id);
+                        } catch (Throwable t) {
+                            renderer.releaseChoreographerRef(choreoRef);
+                            promise.reject("EATTACH", t.getMessage(), t);
+                        }
                     }
                 });
             }
