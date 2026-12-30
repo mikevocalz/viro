@@ -123,46 +123,118 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
                 // Resolve on the main Looper directly — addUIBlock only runs
                 // when a mount batch flushes, so a second registration can
                 // starve forever on an idle tree.
-                UiThreadUtil.runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        UIManager uiManager = UIManagerHelper.getUIManager(getReactApplicationContext(), sceneNavTag);
-                        if (uiManager == null) {
-                            promise.reject("ENO_UI", "UIManager not available");
-                            return;
-                        }
-                        View view;
-                        try {
-                            view = uiManager.resolveView(sceneNavTag);
-                        } catch (Throwable t) {
-                            promise.reject("ENO_VIEW", "view is not a VRT3DSceneNavigator");
-                            return;
-                        }
-                        if (!(view instanceof VRT3DSceneNavigator)) {
-                            promise.reject("ENO_VIEW", "view is not a VRT3DSceneNavigator");
-                            return;
-                        }
-                        VRT3DSceneNavigator nav = (VRT3DSceneNavigator) view;
-                        Renderer renderer = nav.getViroView() != null ? nav.getViroView().getRenderer() : null;
-                        if (renderer == null) {
-                            promise.reject("ENO_RENDERER", "scene navigator has no active renderer");
-                            return;
-                        }
-                        long choreoRef = renderer.getChoreographerRef();
-                        if (choreoRef == 0) {
-                            promise.reject("ENO_CHOREO", "renderer has no choreographer");
-                            return;
-                        }
-                        try {
-                            String id = nativeAttach(choreoRef, uri, format, maxSplats, priority, has4D, spzBytes);
-                            promise.resolve(id);
-                        } catch (Throwable t) {
-                            renderer.releaseChoreographerRef(choreoRef);
-                            promise.reject("EATTACH", t.getMessage(), t);
-                        }
+                withChoreographer(sceneNavTag, promise, new ChoreographerAction() {
+                    @Override public String attach(long choreoRef) {
+                        return nativeAttach(choreoRef, uri, format, maxSplats, priority, has4D, spzBytes);
                     }
                 });
             }
         }, "ViroSplatPass-fetch").start();
+    }
+
+
+    private interface ChoreographerAction {
+        String attach(long choreoRef);
+    }
+
+    /**
+     * On the UI Looper, finds the VRT3DSceneNavigator behind
+     * `sceneNavTag`, takes its choreographer and runs `action` with it.
+     * Resolves `promise` with the pass id, or rejects it.
+     */
+    private void withChoreographer(final int sceneNavTag, final Promise promise, final ChoreographerAction action) {
+        UiThreadUtil.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                UIManager uiManager = UIManagerHelper.getUIManager(getReactApplicationContext(), sceneNavTag);
+                if (uiManager == null) {
+                    promise.reject("ENO_UI", "UIManager not available");
+                    return;
+                }
+                View view;
+                try {
+                    view = uiManager.resolveView(sceneNavTag);
+                } catch (Throwable t) {
+                    promise.reject("ENO_VIEW", "view is not a VRT3DSceneNavigator");
+                    return;
+                }
+                if (!(view instanceof VRT3DSceneNavigator)) {
+                    promise.reject("ENO_VIEW", "view is not a VRT3DSceneNavigator");
+                    return;
+                }
+                VRT3DSceneNavigator nav = (VRT3DSceneNavigator) view;
+                Renderer renderer = nav.getViroView() != null ? nav.getViroView().getRenderer() : null;
+                if (renderer == null) {
+                    promise.reject("ENO_RENDERER", "scene navigator has no active renderer");
+                    return;
+                }
+                long choreoRef = renderer.getChoreographerRef();
+                if (choreoRef == 0) {
+                    promise.reject("ENO_CHOREO", "renderer has no choreographer");
+                    return;
+                }
+                try {
+                    promise.resolve(action.attach(choreoRef));
+                } catch (Throwable t) {
+                    renderer.releaseChoreographerRef(choreoRef);
+                    promise.reject("EATTACH", t.getMessage(), t);
+                }
+            }
+        });
+    }
+
+    /** Whether GaussianExpo is loaded with a splat API this pass speaks. */
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    public boolean isGaussianAvailable() {
+        return LIBRARY_LOADED && nativeGaussianAvailable();
+    }
+
+    /**
+     * Registers a pass drawn from a GaussianExpo scene (a GaussianScene's
+     * id). Every frame the pass takes the scene's posed splats, which the
+     * avatar's driver moves; nothing passes through JavaScript per frame.
+     */
+    @ReactMethod
+    public void registerGaussianPass(final int sceneNavTag, final int sceneId, final ReadableMap opts, final Promise promise) {
+        if (!LIBRARY_LOADED) {
+            promise.reject("ENO_LIB", "libsplat_pass.so not present in this build");
+            return;
+        }
+        final int priority = opts != null && opts.hasKey("priority") ? opts.getInt("priority") : 0;
+        withChoreographer(sceneNavTag, promise, new ChoreographerAction() {
+            @Override public String attach(long choreoRef) {
+                return nativeAttachGaussian(choreoRef, sceneId, priority);
+            }
+        });
+    }
+
+    /**
+     * Drives a file-sourced pass's SPD1 deform from a GaussianExpo scene's
+     * solved expression weights, every frame, natively.
+     */
+    @ReactMethod
+    public void feedExpression(String id, int sceneId, Promise promise) {
+        if (!LIBRARY_LOADED) {
+            promise.reject("ENO_LIB", "libsplat_pass.so not present in this build");
+            return;
+        }
+        try {
+            nativeFeedExpression(id, sceneId);
+            promise.resolve(null);
+        } catch (Throwable t) {
+            promise.reject("EFEED", t.getMessage(), t);
+        }
+    }
+
+    /**
+     * Places a GaussianExpo pass: [x, y, z, qx, qy, qz, qw, scale].
+     * Returns false when the pass has no GaussianExpo feed.
+     */
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    public boolean setPlacement(String id, ReadableArray placement) {
+        if (!LIBRARY_LOADED || placement == null || placement.size() != 8) return false;
+        float[] v = new float[8];
+        for (int i = 0; i < 8; i++) v[i] = (float) placement.getDouble(i);
+        return nativeSetPlacement(id, v);
     }
 
     /**
@@ -292,6 +364,10 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
                                               boolean has4D,
                                               byte[] spzBytes);
     private static native void   nativeDetach(String id);
+    private static native boolean nativeGaussianAvailable();
+    private static native String nativeAttachGaussian(long choreographerRef, int sceneId, int priority);
+    private static native void   nativeFeedExpression(String id, int sceneId);
+    private static native boolean nativeSetPlacement(String id, float[] placement);
     private static native void   nativeBindBasis(String id, byte[] bytes);
     private static native void   nativeSetExpression(String id, float[] coeffs);
     private static native int    nativeSplatCount(String id);
