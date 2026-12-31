@@ -14,11 +14,11 @@
   },
   "bridge": {
     "path": "android/react_viro/react_viro-release.aar",
-    "sha256": "75175bc06ea7f95e5f4f8c1210caa411ed3f91ed0ed0c5ca6ae9d721e2899b1f",
+    "sha256": "af3c8e977518ee139da8d448e9044e1fbd62aae619cfc07471f16907a1d03dc6",
     "sourceRepository": "mikevocalz/viro",
-    "sourceCommit": "e925d987de29a7bf6cd95b0b1969e41853a8ba15",
+    "sourceCommit": "dc92e74815cd9eddd0f1ff0e8007030395355ca4",
     "builtAgainstRendererSha256": "fe1c68f96d22ebffdb03981dd6c0139f603826dc2282b61188f4cd5f8966cbc5",
-    "provenance": "Development build: the bfa54780 local AAR with only the ViroSplatPassModule classes recompiled from e925d987. Not reproducible from source until the committed renderer classes carry the methods VRTVRSceneNavigator, VRModuleOpenXR and VRTManagedAnimation call."
+    "provenance": "Development build: the bfa54780 local AAR with only the ViroSplatPassModule classes recompiled from dc92e748. Not reproducible from source until the committed renderer classes carry the methods VRTVRSceneNavigator, VRModuleOpenXR and VRTManagedAnimation call."
   },
   "compatibilityClasses": {
     "path": "android/viro_renderer/main-classes/viro-renderer-main-classes.jar",
