@@ -314,6 +314,19 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
     }
 
     /**
+     * Readies Viro's render thread for textures that are still uploading
+     * when first drawn (a large 360 background): queues its placeholder
+     * textures' creation there, ahead of anything mounted afterwards. Call
+     * from inside an XR scene. False when the pass library is absent.
+     */
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    public boolean prepareRenderThread() {
+        if (!LIBRARY_LOADED) return false;
+        nativePrepareRenderThread();
+        return true;
+    }
+
+    /**
      * Binds a hand rig (hand-rig.bin) to a GaussianExpo pass, drawn after its
      * head in the same sort. Fetches like bindBasis; rejects when the rig is
      * malformed or the pass reserved too little room.
@@ -414,6 +427,7 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
     private static native boolean nativeGaussianAvailable();
     private static native String nativeAttachGaussian(long choreographerRef, int sceneId, int priority, int reserveSplats);
     private static native String nativeBindHands(String id, byte[] bytes);
+    private static native void   nativePrepareRenderThread();
     private static native boolean nativeSetHandPose(String id, float[] pose);
     private static native void   nativeFeedExpression(String id, int sceneId);
     private static native boolean nativeSetPlacement(String id, float[] placement);
