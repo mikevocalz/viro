@@ -7,23 +7,22 @@
   },
   "renderer": {
     "path": "android/viro_renderer/viro_renderer-release.aar",
-    "sha256": "ccf60dfe0f12680ab05a9dd87a0ada7800aeeec1f554df784449015517df414d",
+    "sha256": "2195dde6277a07c4c7af6ad180b111d655945b6df93b9c3f8656198527f0a795",
     "sourceRepository": "mikevocalz/virocore",
-    "sourceCommit": "92eff986bde3f237d1aa7495c90d17f1835a5297",
+    "sourceCommit": "e50b000c640b7250ccea292b89748b0240962fb6",
     "classesSha256": "93d6d3e5614a009b58987b1065d4126b00b8972b0a25e3177057142f20f1eaf7"
   },
   "bridge": {
     "path": "android/react_viro/react_viro-release.aar",
-    "sha256": "d691e5c2000041d5a99f84dd489c20c63104069103eef01f0cf4fafa4745681a",
+    "sha256": "d2c8c0981a9d910e806b634e77b8dd9930e76e9e680ff5f3eaf799fd674fb4f5",
     "sourceRepository": "mikevocalz/viro",
-    "sourceCommit": "d52aed113813f16dd931d24b5da9e178529d894e",
-    "builtAgainstRendererSha256": "ccf60dfe0f12680ab05a9dd87a0ada7800aeeec1f554df784449015517df414d",
-    "provenance": "Development build: the bfa54780 local AAR with only the ViroSplatPassModule classes recompiled from d52aed11. Not reproducible from source until the committed renderer classes carry the methods VRTVRSceneNavigator, VRModuleOpenXR and VRTManagedAnimation call."
+    "sourceCommit": "bce2d3c598a8d13ff6d53c74152b75bea4026def",
+    "builtAgainstRendererSha256": "2195dde6277a07c4c7af6ad180b111d655945b6df93b9c3f8656198527f0a795"
   },
   "compatibilityClasses": {
     "path": "android/viro_renderer/main-classes/viro-renderer-main-classes.jar",
     "sha256": "0fd74f75ba18b5b0a932c9df2bb26ff4c3d1ea780308d37d1fc63f55cf729c66",
-    "sourceCommit": "e3c2274717236f65bd31f91750afa74e5bba62e0"
+    "sourceCommit": "bce2d3c598a8d13ff6d53c74152b75bea4026def"
   },
   "build": {
     "reactNativeVersion": "0.89.1",
@@ -33,9 +32,9 @@
     "npmVersion": "11.21.3",
     "renderer": {
       "repository": "mikevocalz/virocore",
-      "commit": "badac538c4923fa5369b77904519af066d712f82",
+      "commit": "e50b000c640b7250ccea292b89748b0240962fb6",
       "dirty": false,
-      "sha256": "fe1c68f96d22ebffdb03981dd6c0139f603826dc2282b61188f4cd5f8966cbc5",
+      "sha256": "2195dde6277a07c4c7af6ad180b111d655945b6df93b9c3f8656198527f0a795",
       "artifact": "viro_renderer-release.aar",
       "elf_alignment_verified": {
         "abi": "arm64-v8a",
