@@ -28,6 +28,7 @@ import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
+import com.facebook.react.bridge.ReadableArray;
 import com.facebook.react.bridge.ReadableMap;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.bridge.UIManager;
@@ -122,46 +123,120 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
                 // Resolve on the main Looper directly — addUIBlock only runs
                 // when a mount batch flushes, so a second registration can
                 // starve forever on an idle tree.
-                UiThreadUtil.runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        UIManager uiManager = UIManagerHelper.getUIManager(getReactApplicationContext(), sceneNavTag);
-                        if (uiManager == null) {
-                            promise.reject("ENO_UI", "UIManager not available");
-                            return;
-                        }
-                        View view;
-                        try {
-                            view = uiManager.resolveView(sceneNavTag);
-                        } catch (Throwable t) {
-                            promise.reject("ENO_VIEW", "view is not a VRT3DSceneNavigator");
-                            return;
-                        }
-                        if (!(view instanceof VRT3DSceneNavigator)) {
-                            promise.reject("ENO_VIEW", "view is not a VRT3DSceneNavigator");
-                            return;
-                        }
-                        VRT3DSceneNavigator nav = (VRT3DSceneNavigator) view;
-                        Renderer renderer = nav.getViroView() != null ? nav.getViroView().getRenderer() : null;
-                        if (renderer == null) {
-                            promise.reject("ENO_RENDERER", "scene navigator has no active renderer");
-                            return;
-                        }
-                        long choreoRef = renderer.getChoreographerRef();
-                        if (choreoRef == 0) {
-                            promise.reject("ENO_CHOREO", "renderer has no choreographer");
-                            return;
-                        }
-                        try {
-                            String id = nativeAttach(choreoRef, uri, format, maxSplats, priority, has4D, spzBytes);
-                            promise.resolve(id);
-                        } catch (Throwable t) {
-                            renderer.releaseChoreographerRef(choreoRef);
-                            promise.reject("EATTACH", t.getMessage(), t);
-                        }
+                withChoreographer(sceneNavTag, promise, new ChoreographerAction() {
+                    @Override public String attach(long choreoRef) {
+                        return nativeAttach(choreoRef, uri, format, maxSplats, priority, has4D, spzBytes);
                     }
                 });
             }
         }, "ViroSplatPass-fetch").start();
+    }
+
+
+    private interface ChoreographerAction {
+        String attach(long choreoRef);
+    }
+
+    /**
+     * On the UI Looper, finds the VRT3DSceneNavigator behind
+     * `sceneNavTag`, takes its choreographer and runs `action` with it.
+     * Resolves `promise` with the pass id, or rejects it.
+     */
+    private void withChoreographer(final int sceneNavTag, final Promise promise, final ChoreographerAction action) {
+        UiThreadUtil.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                UIManager uiManager = UIManagerHelper.getUIManager(getReactApplicationContext(), sceneNavTag);
+                if (uiManager == null) {
+                    promise.reject("ENO_UI", "UIManager not available");
+                    return;
+                }
+                View view;
+                try {
+                    view = uiManager.resolveView(sceneNavTag);
+                } catch (Throwable t) {
+                    promise.reject("ENO_VIEW", "view is not a VRT3DSceneNavigator");
+                    return;
+                }
+                if (!(view instanceof VRT3DSceneNavigator)) {
+                    promise.reject("ENO_VIEW", "view is not a VRT3DSceneNavigator");
+                    return;
+                }
+                VRT3DSceneNavigator nav = (VRT3DSceneNavigator) view;
+                Renderer renderer = nav.getViroView() != null ? nav.getViroView().getRenderer() : null;
+                if (renderer == null) {
+                    promise.reject("ENO_RENDERER", "scene navigator has no active renderer");
+                    return;
+                }
+                long choreoRef = renderer.getChoreographerRef();
+                if (choreoRef == 0) {
+                    promise.reject("ENO_CHOREO", "renderer has no choreographer");
+                    return;
+                }
+                try {
+                    promise.resolve(action.attach(choreoRef));
+                } catch (Throwable t) {
+                    renderer.releaseChoreographerRef(choreoRef);
+                    promise.reject("EATTACH", t.getMessage(), t);
+                }
+            }
+        });
+    }
+
+    /** Whether GaussianExpo is loaded with a splat API this pass speaks. */
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    public boolean isGaussianAvailable() {
+        return LIBRARY_LOADED && nativeGaussianAvailable();
+    }
+
+    /**
+     * Registers a pass drawn from a GaussianExpo scene (a GaussianScene's
+     * id). Every frame the pass takes the scene's posed splats, which the
+     * avatar's driver moves; nothing passes through JavaScript per frame.
+     * opts.reserveSplats leaves room past the head for bindHands.
+     */
+    @ReactMethod
+    public void registerGaussianPass(final int sceneNavTag, final int sceneId, final ReadableMap opts, final Promise promise) {
+        if (!LIBRARY_LOADED) {
+            promise.reject("ENO_LIB", "libsplat_pass.so not present in this build");
+            return;
+        }
+        final int priority = opts != null && opts.hasKey("priority") ? opts.getInt("priority") : 0;
+        final int reserveSplats = opts != null && opts.hasKey("reserveSplats") ? opts.getInt("reserveSplats") : 0;
+        withChoreographer(sceneNavTag, promise, new ChoreographerAction() {
+            @Override public String attach(long choreoRef) {
+                return nativeAttachGaussian(choreoRef, sceneId, priority, reserveSplats);
+            }
+        });
+    }
+
+    /**
+     * Drives a file-sourced pass's SPD1 deform from a GaussianExpo scene's
+     * solved expression weights, every frame, natively.
+     */
+    @ReactMethod
+    public void feedExpression(String id, int sceneId, Promise promise) {
+        if (!LIBRARY_LOADED) {
+            promise.reject("ENO_LIB", "libsplat_pass.so not present in this build");
+            return;
+        }
+        try {
+            nativeFeedExpression(id, sceneId);
+            promise.resolve(null);
+        } catch (Throwable t) {
+            promise.reject("EFEED", t.getMessage(), t);
+        }
+    }
+
+    /**
+     * Places a GaussianExpo pass: [x, y, z, qx, qy, qz, qw, scale].
+     * Returns false when the pass has no GaussianExpo feed.
+     */
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    public boolean setPlacement(String id, ReadableArray placement) {
+        if (!LIBRARY_LOADED || placement == null || placement.size() != 8) return false;
+        float[] v = new float[8];
+        for (int i = 0; i < 8; i++) v[i] = (float) placement.getDouble(i);
+        return nativeSetPlacement(id, v);
     }
 
     /**
@@ -210,6 +285,120 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
         }
     }
 
+    /**
+     * Bind an SPD1 expression-deform basis to a registered pass. Same URI
+     * fetch path as the splat source; resolves once native has the bytes
+     * (upload happens on the render thread once the source is staged).
+     */
+    @ReactMethod
+    public void bindBasis(final String id, final String uri, final Promise promise) {
+        if (!LIBRARY_LOADED) {
+            promise.reject("ENO_LIB", "libsplat_pass.so not present in this build");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    byte[] bytes = fetchSourceBytes(getReactApplicationContext(), uri);
+                    if (bytes == null || bytes.length == 0) {
+                        promise.reject("EBIND", "empty basis source");
+                        return;
+                    }
+                    nativeBindBasis(id, bytes);
+                    promise.resolve(null);
+                } catch (Throwable t) {
+                    promise.reject("EBIND", "ViroSplatPass: basis fetch failed: " + t.getMessage(), t);
+                }
+            }
+        }, "ViroSplatPass-basis").start();
+    }
+
+    /**
+     * Readies Viro's render thread for textures that are still uploading
+     * when first drawn (a large 360 background): queues its placeholder
+     * textures' creation there, ahead of anything mounted afterwards. Call
+     * from inside an XR scene. False when the pass library is absent.
+     */
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    public boolean prepareRenderThread() {
+        if (!LIBRARY_LOADED) return false;
+        nativePrepareRenderThread();
+        return true;
+    }
+
+    /**
+     * Binds a hand rig (hand-rig.bin) to a GaussianExpo pass, drawn after its
+     * head in the same sort. Fetches like bindBasis; rejects when the rig is
+     * malformed or the pass reserved too little room.
+     */
+    @ReactMethod
+    public void bindHands(final String id, final String uri, final Promise promise) {
+        if (!LIBRARY_LOADED) {
+            promise.reject("ENO_LIB", "libsplat_pass.so not present in this build");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    byte[] bytes = fetchSourceBytes(getReactApplicationContext(), uri);
+                    if (bytes == null || bytes.length == 0) {
+                        promise.reject("EHANDS", "empty hand rig source");
+                        return;
+                    }
+                    String refused = nativeBindHands(id, bytes);
+                    if (refused != null) {
+                        promise.reject("EHANDS", "ViroSplatPass: " + refused);
+                        return;
+                    }
+                    promise.resolve(null);
+                } catch (Throwable t) {
+                    promise.reject("EHANDS", "ViroSplatPass: hand rig fetch failed: " + t.getMessage(), t);
+                }
+            }
+        }, "ViroSplatPass-hands").start();
+    }
+
+    /**
+     * One pose of both hands (554 floats; see SkinnedHands.h). Returns false
+     * when the pass has no hands or the pose is malformed.
+     */
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    public boolean setHandPose(String id, ReadableArray pose) {
+        if (!LIBRARY_LOADED || pose == null) return false;
+        final int n = pose.size();
+        float[] f = new float[n];
+        for (int i = 0; i < n; i++) f[i] = (float) pose.getDouble(i);
+        return nativeSetHandPose(id, f);
+    }
+
+    /**
+     * One frame of expression coefficients (rig order, ≤256 floats).
+     * Called per frame while the persona speaks — memcpy into a pending
+     * slot; the render thread owns the SSBO upload.
+     */
+    @ReactMethod
+    public void setExpression(String id, ReadableArray coeffs) {
+        if (!LIBRARY_LOADED || coeffs == null) return;
+        final int n = Math.min(coeffs.size(), 256);
+        if (n <= 0) return;
+        float[] f = new float[n];
+        for (int i = 0; i < n; i++) {
+            f[i] = (float) coeffs.getDouble(i);
+        }
+        nativeSetExpression(id, f);
+    }
+
+    /**
+     * True once a worker-sorted draw order is resident on the GPU — the
+     * pass's first correctly-ordered frame. JS polls this so the loader
+     * drops exactly when the persona appears (never unsorted).
+     */
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    public boolean isSplatSorted(String id) {
+        if (!LIBRARY_LOADED) return false;
+        return nativeIsSorted(id);
+    }
+
     @ReactMethod(isBlockingSynchronousMethod = true)
     public int splatCount(String id) {
         if (!LIBRARY_LOADED) return 0;
@@ -235,7 +424,17 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
                                               boolean has4D,
                                               byte[] spzBytes);
     private static native void   nativeDetach(String id);
+    private static native boolean nativeGaussianAvailable();
+    private static native String nativeAttachGaussian(long choreographerRef, int sceneId, int priority, int reserveSplats);
+    private static native String nativeBindHands(String id, byte[] bytes);
+    private static native void   nativePrepareRenderThread();
+    private static native boolean nativeSetHandPose(String id, float[] pose);
+    private static native void   nativeFeedExpression(String id, int sceneId);
+    private static native boolean nativeSetPlacement(String id, float[] placement);
+    private static native void   nativeBindBasis(String id, byte[] bytes);
+    private static native void   nativeSetExpression(String id, float[] coeffs);
     private static native int    nativeSplatCount(String id);
+    private static native boolean nativeIsSorted(String id);
     private static native double nativeLastFrameMs(String id);
     private static native int    nativeDroppedFrames(String id);
     private static native String nativeDeviceProfile();
