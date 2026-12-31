@@ -192,6 +192,7 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
      * Registers a pass drawn from a GaussianExpo scene (a GaussianScene's
      * id). Every frame the pass takes the scene's posed splats, which the
      * avatar's driver moves; nothing passes through JavaScript per frame.
+     * opts.reserveSplats leaves room past the head for bindHands.
      */
     @ReactMethod
     public void registerGaussianPass(final int sceneNavTag, final int sceneId, final ReadableMap opts, final Promise promise) {
@@ -200,9 +201,10 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
             return;
         }
         final int priority = opts != null && opts.hasKey("priority") ? opts.getInt("priority") : 0;
+        final int reserveSplats = opts != null && opts.hasKey("reserveSplats") ? opts.getInt("reserveSplats") : 0;
         withChoreographer(sceneNavTag, promise, new ChoreographerAction() {
             @Override public String attach(long choreoRef) {
-                return nativeAttachGaussian(choreoRef, sceneId, priority);
+                return nativeAttachGaussian(choreoRef, sceneId, priority, reserveSplats);
             }
         });
     }
@@ -312,6 +314,51 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
     }
 
     /**
+     * Binds a hand rig (hand-rig.bin) to a GaussianExpo pass, drawn after its
+     * head in the same sort. Fetches like bindBasis; rejects when the rig is
+     * malformed or the pass reserved too little room.
+     */
+    @ReactMethod
+    public void bindHands(final String id, final String uri, final Promise promise) {
+        if (!LIBRARY_LOADED) {
+            promise.reject("ENO_LIB", "libsplat_pass.so not present in this build");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    byte[] bytes = fetchSourceBytes(getReactApplicationContext(), uri);
+                    if (bytes == null || bytes.length == 0) {
+                        promise.reject("EHANDS", "empty hand rig source");
+                        return;
+                    }
+                    String refused = nativeBindHands(id, bytes);
+                    if (refused != null) {
+                        promise.reject("EHANDS", "ViroSplatPass: " + refused);
+                        return;
+                    }
+                    promise.resolve(null);
+                } catch (Throwable t) {
+                    promise.reject("EHANDS", "ViroSplatPass: hand rig fetch failed: " + t.getMessage(), t);
+                }
+            }
+        }, "ViroSplatPass-hands").start();
+    }
+
+    /**
+     * One pose of both hands (554 floats; see SkinnedHands.h). Returns false
+     * when the pass has no hands or the pose is malformed.
+     */
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    public boolean setHandPose(String id, ReadableArray pose) {
+        if (!LIBRARY_LOADED || pose == null) return false;
+        final int n = pose.size();
+        float[] f = new float[n];
+        for (int i = 0; i < n; i++) f[i] = (float) pose.getDouble(i);
+        return nativeSetHandPose(id, f);
+    }
+
+    /**
      * One frame of expression coefficients (rig order, ≤256 floats).
      * Called per frame while the persona speaks — memcpy into a pending
      * slot; the render thread owns the SSBO upload.
@@ -365,7 +412,9 @@ public class ViroSplatPassModule extends ReactContextBaseJavaModule {
                                               byte[] spzBytes);
     private static native void   nativeDetach(String id);
     private static native boolean nativeGaussianAvailable();
-    private static native String nativeAttachGaussian(long choreographerRef, int sceneId, int priority);
+    private static native String nativeAttachGaussian(long choreographerRef, int sceneId, int priority, int reserveSplats);
+    private static native String nativeBindHands(String id, byte[] bytes);
+    private static native boolean nativeSetHandPose(String id, float[] pose);
     private static native void   nativeFeedExpression(String id, int sceneId);
     private static native boolean nativeSetPlacement(String id, float[] placement);
     private static native void   nativeBindBasis(String id, byte[] bytes);
