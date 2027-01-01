@@ -1,4 +1,5 @@
-import React, { useContext, useRef, useState } from "react";
+import React, { useContext, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { clampScrollOffset, isScrollCellVisible, scrollMetrics, scrollThumbHeight } from "../internal/scrollGeometry";
 import { ViroNode } from "../../ViroNode";
 import { ViroPolygon } from "../../ViroPolygon";
 import { ViroQuad } from "../../ViroQuad";
@@ -17,10 +18,48 @@ const MIN_THUMB = 0.05;
 const ROW_DEPTH = 0.1;
 const CLIP_Z = 0.001;
 
+export type ViroUIScrollMetrics = {
+  contentOffset: { x: number; y: number };
+  contentSize: { width: number; height: number };
+  layoutMeasurement: { width: number; height: number };
+};
+
+export type ViroUIScrollViewRef = {
+  /** Move to a vertical offset in metres; animated scrolling currently runs on JS. */
+  scrollTo(options: { y: number; animated?: boolean }): void;
+  scrollToEnd(options?: { animated?: boolean }): void;
+  getScrollMetrics(): ViroUIScrollMetrics;
+};
+
+/** A cell supplied by an external layout engine, in top-left content coordinates (metres). */
+export type ViroUIVirtualCell = {
+  key: React.Key;
+  top: number;
+  height: number;
+  left?: number;
+  width?: number;
+  element: React.ReactNode;
+};
+
+export type ViroUIVirtualContent = {
+  /** Full virtual extent, including unmounted cells. */
+  height: number;
+  /** Only the cells selected by the external layout engine. Stable keys identify its cell slots. */
+  cells: readonly ViroUIVirtualCell[];
+};
+
 export type ViroUIScrollViewProps = {
   x?: number; y?: number; width?: number; height: number; gap?: number; reveal?: number;
   /** Initial offset in metres from the top. Takes precedence over reveal. */
   initialOffset?: number; children?: React.ReactNode;
+  ref?: React.Ref<ViroUIScrollViewRef>;
+  /** A programmatic offset request applied when its y value changes, in metres. */
+  contentOffset?: { y: number };
+  onScroll?: (event: { nativeEvent: ViroUIScrollMetrics }) => void;
+  onLayout?: (event: { nativeEvent: { layout: { x: number; y: number; width: number; height: number } } }) => void;
+  onContentSizeChange?: (width: number, height: number) => void;
+  /** Alternative to children: an adapter owns the cell positions and total content extent. */
+  virtualContent?: ViroUIVirtualContent;
 };
 
 // The layers a scroll view's rows take and the order of its strips, for a scroll view on a card or in an open dropdown.
@@ -40,7 +79,7 @@ function rowLayers(outer: { text: number }) {
  * A row that scrolls out of the window is unmounted, so state kept inside it (an open dropdown, hover) starts over
  * when it scrolls back: keep a row's state in the scene.
  */
-export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = GAP, reveal, initialOffset, children }: ViroUIScrollViewProps) {
+export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = GAP, reveal, initialOffset, children, ref, contentOffset, onLayout, onContentSizeChange, onScroll, virtualContent }: ViroUIScrollViewProps) {
   useFits("ViroUIScrollView", x, y, width, height);
   const { materials } = useTheme();
   const outer = useLayer();
@@ -50,23 +89,99 @@ export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = G
     const message = "[Viro kit] A ViroUIScrollView inside another scroll view is not cut off at its edges.";
     if (!warned.has(message)) { warned.add(message); console.warn(message); }
   }
-  const contentW = width - BAR_ZONE;
-  const items = flatten(children).map((c) => fill(c, contentW));
+  const contentW = Math.max(0, width - BAR_ZONE);
+  // The external path never enumerates the entire dataset or measures its children.
+  const items = virtualContent ? [] : flatten(children).map((c) => fill(c, contentW));
   const sizes = items.map((c) => sizeOf(c, "ViroUIScrollView"));
   const tops: number[] = [];
   let contentH = 0;
   sizes.forEach(([, h], i) => { tops.push(contentH); contentH += h + (i < sizes.length - 1 ? gap : 0); });
+  if (virtualContent) contentH = Number.isFinite(virtualContent.height) ? Math.max(0, virtualContent.height) : 0;
   const maxOffset = Math.max(0, contentH - height);
-  // A revealed row is centred in the window, as far as the ends allow.
-  const [offset, setOffset] = useState(() =>
-    initialOffset !== undefined ? Math.max(0, Math.min(maxOffset, initialOffset)) :
-    reveal === undefined || !sizes[reveal] ? 0 : Math.max(0, tops[reveal]! + sizes[reveal]![1] / 2 - height / 2));
-  const off = Math.min(offset, maxOffset);
+  const [offset, setOffset] = useState(() => clampScrollOffset(
+    contentOffset?.y ?? initialOffset ??
+    (reveal === undefined || !sizes[reveal] ? 0 : tops[reveal]! + sizes[reveal]![1] / 2 - height / 2),
+    maxOffset));
+  const off = clampScrollOffset(offset, maxOffset);
   const latest = useRef(off);
-  latest.current = off;
-  const strip = Math.max(0.05, ...sizes.map(([, h]) => h)) + 0.02;
+  const geometry = useRef({ contentW, contentH, height, maxOffset });
+  const frameId = useRef<number | null>(null);
+  const gestureRevision = useRef(0);
+  const mounted = useRef(true);
+  useLayoutEffect(() => {
+    latest.current = off;
+    geometry.current = { contentW, contentH, height, maxOffset };
+    // If content shrinks, discard the old offset rather than restoring it on a later append.
+    if (offset !== off) setOffset(off);
+  }, [off, offset, contentW, contentH, height, maxOffset]);
+  const cancelAnimation = () => {
+    if (frameId.current !== null) cancelAnimationFrame(frameId.current);
+    frameId.current = null;
+  };
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; cancelAnimation(); };
+  }, []);
+  const set = (value: number) => {
+    if (!mounted.current) return;
+    const v = clampScrollOffset(value, geometry.current.maxOffset);
+    if (v === latest.current) return;
+    latest.current = v;
+    setOffset(v);
+  };
+  const scrollTo = (value: number, animated = false) => {
+    if (!Number.isFinite(value)) return;
+    cancelAnimation();
+    gestureRevision.current++;
+    if (!animated) { set(value); return; }
+    const from = latest.current;
+    const to = clampScrollOffset(value, geometry.current.maxOffset);
+    if (from === to) return;
+    let start: number | undefined;
+    const step = (now: number) => {
+      start ??= now;
+      const progress = Math.min(1, (now - start) / 250);
+      set(from + (to - from) * (1 - Math.pow(1 - progress, 3)));
+      frameId.current = progress < 1 ? requestAnimationFrame(step) : null;
+    };
+    frameId.current = requestAnimationFrame(step);
+  };
+  const getScrollMetrics = () => {
+    const g = geometry.current;
+    return scrollMetrics(latest.current, g.contentW, g.contentH, g.height);
+  };
+  useImperativeHandle(ref, (): ViroUIScrollViewRef => ({
+    scrollTo: ({ y: next, animated }) => scrollTo(next, animated),
+    scrollToEnd: (options) => scrollTo(geometry.current.maxOffset, options?.animated),
+    getScrollMetrics,
+  }), []);
+  useLayoutEffect(() => {
+    if (contentOffset !== undefined) scrollTo(contentOffset.y);
+  }, [contentOffset?.y]);
 
-  const thumbH = maxOffset > 0 ? Math.max(MIN_THUMB, (height * height) / contentH) : height;
+  // Report committed geometry, not guessed row counts. Callback refs avoid duplicate notifications
+  // when a parent recreates handlers in response to a scroll event.
+  const callbacks = useRef({ onScroll, onLayout, onContentSizeChange });
+  useLayoutEffect(() => { callbacks.current = { onScroll, onLayout, onContentSizeChange }; });
+  useLayoutEffect(() => {
+    callbacks.current.onLayout?.({ nativeEvent: { layout: { x, y, width: contentW, height } } });
+  }, [x, y, contentW, height]);
+  useLayoutEffect(() => {
+    callbacks.current.onContentSizeChange?.(contentW, contentH);
+  }, [contentW, contentH]);
+  useLayoutEffect(() => {
+    callbacks.current.onScroll?.({ nativeEvent: scrollMetrics(off, contentW, contentH, height) });
+  }, [off, contentW, contentH, height]);
+
+  // Only visible cells are rendered; a strip needs to cover at most the tallest supplied cell.
+  let strip = 0.05;
+  if (virtualContent) {
+    for (const cell of virtualContent.cells) if (Number.isFinite(cell.height)) strip = Math.max(strip, cell.height);
+  } else {
+    for (const [, h] of sizes) strip = Math.max(strip, h);
+  }
+  strip += 0.02;
+  const thumbH = scrollThumbHeight(height, contentH, MIN_THUMB);
   const travel = height - thumbH;
   const barX = width / 2 - BAR_ZONE / 2;
   // The bar's ends in world space, read when a press starts, as the slider does.
@@ -81,24 +196,23 @@ export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = G
     const len = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
     if (len === 0) return latest.current;
     const along = ((p[0] - t[0]) * d[0] + (p[1] - t[1]) * d[1] + (p[2] - t[2]) * d[2]) / len;
-    return Math.min(1, Math.max(0, along)) * maxOffset;
-  };
-  const set = (v: number) => {
-    if (Math.abs(v - latest.current) < 1e-4) return;
-    latest.current = v;
-    setOffset(v);
+    return Math.min(1, Math.max(0, along)) * geometry.current.maxOffset;
   };
   const press = (state: number, position: Vec) => {
     if (maxOffset === 0) return;
     if (state === 1) {
+      cancelAnimation();
+      const revision = ++gestureRevision.current;
       down.current = position;
       const read = Promise.all([top.current?.getTransformAsync(), bottom.current?.getTransformAsync()])
         .then(([t, b]): [Vec, Vec] | null => (t && b ? [t.position as Vec, b.position as Vec] : null))
         .catch(() => null);
       ends.current = read;
-      read.then((e) => e && set(offsetAt(e, position)));
+      // A quick tap can end before the transform lookup resolves. Ignore it only if superseded.
+      read.then((e) => { if (e && revision === gestureRevision.current) set(offsetAt(e, position)); });
     } else if (state === 2) {
       down.current = null;
+      ends.current = null;
       setTarget((k) => k + 1);
     }
   };
@@ -109,12 +223,20 @@ export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = G
   // starts at; one that follows the last within 60 ms (no finger lifts and lands that fast) continues it, however
   // fast it passes the node. The 250 ms gap only says when to read the node's place again.
   const swipe = useRef<{
-    last: Vec | null; at: number; queue: Promise<void>; frame: Promise<{ o: Vec; up: Vec; perMetre: number } | null> | null;
-  }>({ last: null, at: 0, queue: Promise.resolve(), frame: null });
+    last: Vec | null; at: number; revision: number; queue: Promise<void>; frame: Promise<{ o: Vec; up: Vec; perMetre: number } | null> | null;
+  }>({ last: null, at: 0, revision: -1, queue: Promise.resolve(), frame: null });
   const onSwipe = (p: Vec) => {
     if (maxOffset === 0) return;
+    cancelAnimation();
     const sw = swipe.current;
     const now = Date.now();
+    const revision = gestureRevision.current;
+    if (sw.revision !== revision) {
+      sw.revision = revision;
+      sw.last = null;
+      sw.at = 0;
+      sw.frame = null;
+    }
     const gap = now - sw.at;
     if (!sw.frame || gap > 250) {
       sw.frame = Promise.all([top.current?.getTransformAsync(), bottom.current?.getTransformAsync(), swipeNode.current?.getTransformAsync()])
@@ -130,21 +252,23 @@ export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = G
     const frame = sw.frame;
     // Queued, so reports apply in the order they came whichever read they wait on.
     sw.queue = sw.queue.then(() => frame).then((f) => {
-      if (!f) return;
+      if (!f || revision !== gestureRevision.current) return;
       const to = (from: Vec): Vec => [p[0] - from[0], p[1] - from[1], p[2] - from[2]];
       const fromNode = to(f.o);
       const fromLast = sw.last && to(sw.last);
       const d = fromLast && (gap < 60 || Math.hypot(...fromLast) <= Math.hypot(...fromNode)) ? fromLast : fromNode;
       sw.last = p;
       const along = (d[0] * f.up[0] + d[1] * f.up[1] + d[2] * f.up[2]) * f.perMetre;
-      set(Math.min(maxOffset, Math.max(0, latest.current + along)));
+      set(latest.current + along);
     });
   };
   const drag = (p: Vec) => {
     const start = down.current;
     if (!start || !ends.current) return;
-    ends.current.then((e) => {
-      if (!e) return;
+    const currentEnds = ends.current;
+    const revision = gestureRevision.current;
+    currentEnds.then((e) => {
+      if (!e || revision !== gestureRevision.current) return;
       // The target started centred on the bar, so its move from there is the pointer's move from the press.
       const mid = [(e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2, (e[0][2] + e[1][2]) / 2];
       set(offsetAt(e, [start[0] + p[0] - mid[0], start[1] + p[1] - mid[1], start[2] + p[2] - mid[2]]));
@@ -152,11 +276,16 @@ export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = G
   };
 
   // Only rows that reach into the window are drawn, so a strip need only be one row tall.
-  const rows = items.map((c, i) => {
+  const rows = virtualContent ? virtualContent.cells.map((cell) => {
+    if (!isScrollCellVisible(cell.top, cell.height, off, height)) return null;
+    const cy = height / 2 - cell.top - cell.height / 2 + off;
+    const cx = -width / 2 + (cell.left ?? 0) + (cell.width ?? contentW) / 2;
+    return <Place key={cell.key} x={cx} y={cy}>{cell.element}</Place>;
+  }) : items.map((c, i) => {
     const h = sizes[i]![1];
     const cy = height / 2 - tops[i]! - h / 2 + off;
     // A row touching the edge has no visible area and must not take taps.
-    if (Math.abs(cy) >= (height + h) / 2 - 1e-8) return null;
+    if (!isScrollCellVisible(tops[i]!, h, off, height)) return null;
     return <Place key={c.key ?? i} x={-BAR_ZONE / 2} y={cy}>{c}</Place>;
   });
   const rowArea = area && {
