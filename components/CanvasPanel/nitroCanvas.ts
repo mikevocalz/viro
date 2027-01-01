@@ -126,6 +126,10 @@ export type HtmlCanvasVideo = {
   url: string; rect: { x: number; y: number; width: number; height: number };
   muted?: boolean; loop?: boolean; playing?: boolean;
 };
+export type HtmlCanvasVideoControl = {
+  playing?: boolean; muted?: boolean; loop?: boolean; rate?: number;
+  fit?: "cover" | "contain"; time?: number; seekBy?: number;
+};
 export type HtmlCanvasOptions = {
   html: string; fps?: number; video?: HtmlCanvasVideo; onMessage?: (value: unknown) => void; onError?: (error: Error) => void;
 };
@@ -134,6 +138,7 @@ export interface HtmlCanvasProducer extends CanvasProducer {
   onPointer(phase: HtmlPointerPhase, u: number, v: number): void;
   postMessage(value: unknown): void;
   setVideoPlaying(playing: boolean): void;
+  controlVideo(control: HtmlCanvasVideoControl): void;
 }
 export interface HtmlMeshRouter {
   register(key: string, target: {
