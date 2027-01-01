@@ -118,7 +118,38 @@ export interface CanvasSourceValue {
   height?: number;
 }
 
+export type HtmlPointerPhase = "down" | "move" | "up" | "cancel";
+export type HtmlPointerEvent = { phase: HtmlPointerPhase; uv: readonly [number, number] };
+export type HtmlRay = { origin: readonly [number, number, number]; direction: readonly [number, number, number] };
+export type HtmlMesh = { positions: ArrayLike<number>; uvs: ArrayLike<number>; indices: ArrayLike<number> };
+export type HtmlCanvasVideo = {
+  url: string; rect: { x: number; y: number; width: number; height: number };
+  muted?: boolean; loop?: boolean; playing?: boolean;
+};
+export type HtmlCanvasOptions = {
+  html: string; fps?: number; video?: HtmlCanvasVideo; onMessage?: (value: unknown) => void; onError?: (error: Error) => void;
+};
+export interface HtmlCanvasProducer extends CanvasProducer {
+  readonly managesOwnFrames: true;
+  onPointer(phase: HtmlPointerPhase, u: number, v: number): void;
+  postMessage(value: unknown): void;
+  setVideoPlaying(playing: boolean): void;
+}
+export interface HtmlMeshRouter {
+  register(key: string, target: {
+    mesh: HtmlMesh; world: () => readonly number[]; flipV?: boolean;
+    pointer: (event: HtmlPointerEvent) => void;
+  }): () => void;
+  hover(hovering: boolean, point: readonly [number, number, number], source: number): void;
+  click(state: number, point: readonly [number, number, number], source: number): void;
+  drag(source: number): void;
+  cancel(): void;
+  clear(): void;
+}
+
 export interface NitroCanvasModule {
+  HtmlCanvasProducer: new (options: HtmlCanvasOptions) => HtmlCanvasProducer;
+  CanvasMeshRouter: new (rayForSource?: (source: number) => HtmlRay | null) => HtmlMeshRouter;
   createCanvasSurface(options: {
     width: number;
     height: number;
