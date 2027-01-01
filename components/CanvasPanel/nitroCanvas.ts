@@ -128,7 +128,7 @@ export type HtmlCanvasVideo = {
 };
 export type HtmlCanvasVideoControl = {
   playing?: boolean; muted?: boolean; loop?: boolean; rate?: number;
-  fit?: "cover" | "contain"; time?: number; seekBy?: number;
+  fit?: "cover" | "contain"; brightness?: number; time?: number; seekBy?: number;
 };
 export type HtmlCanvasOptions = {
   html: string; fps?: number; video?: HtmlCanvasVideo; onMessage?: (value: unknown) => void; onError?: (error: Error) => void;
