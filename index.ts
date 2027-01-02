@@ -393,6 +393,8 @@ import {
   ViroRivePanelHandle,
   ViroRivePanelProps,
 } from "./components/ViroRivePanel";
+import { ViroHtmlPanel, ViroHtmlMeshScreen, useViroHtmlMeshRouter } from "./components/ViroHtmlCanvas";
+import type { ViroHtmlPanelProps, ViroHtmlMeshScreenProps, ViroHtmlMeshRouterHandle } from "./components/ViroHtmlCanvas";
 import {
   useEnsureWgpuAdapter,
   UseEnsureWgpuAdapterOptions,
@@ -805,6 +807,12 @@ export {
   ViroRivePanel,
   ViroRivePanelHandle,
   ViroRivePanelProps,
+  ViroHtmlPanel,
+  ViroHtmlMeshScreen,
+  useViroHtmlMeshRouter,
+  ViroHtmlPanelProps,
+  ViroHtmlMeshScreenProps,
+  ViroHtmlMeshRouterHandle,
   useEnsureWgpuAdapter,
   UseEnsureWgpuAdapterOptions,
   ViroScene,
