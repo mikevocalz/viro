@@ -48,7 +48,7 @@ export type { ViroUISliderProps } from "./components/ViroUISlider";
 export { ViroUIDropdown } from "./components/ViroUIDropdown";
 export type { ViroUIDropdownProps } from "./components/ViroUIDropdown";
 export { ViroUIScrollView } from "./components/ViroUIScrollView";
-export type { ViroUIScrollViewProps } from "./components/ViroUIScrollView";
+export type { ViroUIScrollViewProps, ViroUIScrollViewRef, ViroUIScrollMetrics, ViroUIVirtualContent, ViroUIVirtualCell } from "./components/ViroUIScrollView";
 export { ViroUILightRig } from "./components/ViroUILightRig";
 export type { ViroUILightRigProps } from "./components/ViroUILightRig";
 export { ViroUI } from "./ViroUI";
