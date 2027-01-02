@@ -1,4 +1,5 @@
 import * as React from "react";
+import { AppState } from "react-native";
 import { ViroNode } from "./ViroNode";
 import { ViroQuad } from "./ViroQuad";
 import { useCanvasPanel } from "./CanvasPanel/useCanvasPanel";
@@ -97,7 +98,12 @@ export function useViroHtmlMeshRouter(rayForSource?: (source: number) => HtmlRay
   const router = React.useMemo(() => new (requireNitroCanvas().CanvasMeshRouter)(
     source => latestRay.current?.(source) ?? null
   ), []);
-  React.useEffect(() => () => router.clear(), [router]);
+  React.useEffect(() => {
+    const subscription = AppState.addEventListener("change", state => {
+      if (state !== "active") router.cancel();
+    });
+    return () => { subscription.remove(); router.clear(); };
+  }, [router]);
   const handlers = React.useMemo(() => ({
     highAccuracyEvents: true as const,
     dragTransform: "none" as const,

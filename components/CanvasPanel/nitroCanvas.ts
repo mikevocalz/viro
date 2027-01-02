@@ -148,6 +148,7 @@ export interface HtmlMeshRouter {
   hover(hovering: boolean, point: readonly [number, number, number], source: number): void;
   click(state: number, point: readonly [number, number, number], source: number): void;
   drag(source: number): void;
+  cancelSource(source: number): void;
   cancel(): void;
   clear(): void;
 }

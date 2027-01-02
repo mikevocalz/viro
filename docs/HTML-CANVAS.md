@@ -1,6 +1,6 @@
 # Native HTML canvas on GLB meshes
 
-Install the coordinated [Nitro HTML canvas PR](https://github.com/mikevocalz/nitro-canvas-in-Vision/pull/5)
+Install the coordinated [Nitro HTML canvas PR](https://github.com/mikevocalz/nitro-canvas-in-Vision/pull/6)
 in the host and rebuild the native app. The adapter uses ViroCore's existing v2
 shared-texture ABI; no renderer patch or floating UI panel is required.
 
@@ -14,6 +14,9 @@ shared-texture ABI; no renderer patch or floating UI panel is required.
    if required by the model's texture convention.
 4. Supply rayForSource for curved-mesh dragging. Viro's drag destination is
    not a UV hit. Gestures cancel safely if a live ray is unavailable.
+5. On controller or hand-tracking disconnect, call `router.cancelSource(source)`.
+   The router releases all captures and hovers when the app backgrounds. Different
+   sources may operate different screens, but a screen has only one owner.
 
 The command-center example shows seven front screens and two auxiliary
 screens on one GLB, message-driven danger lighting, optional door animations
