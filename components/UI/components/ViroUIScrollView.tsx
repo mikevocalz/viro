@@ -1,4 +1,6 @@
-import React, { useContext, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import React, { useContext, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
+import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
 import { clampScrollOffset, isScrollCellVisible, scrollMetrics, scrollThumbHeight } from "../internal/scrollGeometry";
 import { ViroNode } from "../../ViroNode";
 import { ViroPolygon } from "../../ViroPolygon";
@@ -18,45 +20,86 @@ const MIN_THUMB = 0.05;
 const ROW_DEPTH = 0.1;
 const CLIP_Z = 0.001;
 
+type ScrollState = {
+  offset: number;
+  target: number;
+  setOffset: (offset: number) => void;
+  resetTarget: () => void;
+};
+
+/**
+ * Scroll geometry of a {@linkcode ViroUIScrollView} in metres, reported by `onScroll` and returned by
+ * {@linkcode ViroUIScrollViewRef.getScrollMetrics}.
+ */
 export type ViroUIScrollMetrics = {
+  /** Distance scrolled from the top of the content, in metres. `x` is always 0. */
   contentOffset: { x: number; y: number };
+  /** Full content extent in metres, including virtual rows that are not mounted. */
   contentSize: { width: number; height: number };
+  /** Usable viewport in metres, excluding the scrollbar gutter. */
   layoutMeasurement: { width: number; height: number };
 };
 
+/**
+ * Imperative handle of a {@linkcode ViroUIScrollView}, passed through its `ref` prop.
+ * @see {@linkcode ViroUIScrollViewProps.ref}
+ */
 export type ViroUIScrollViewRef = {
-  /** Move to a vertical offset in metres; animated scrolling currently runs on JS. */
+  /**
+   * Moves to a vertical offset in metres, clamped to the content. Animation is off by default; an animated
+   * scroll eases over 250 ms and is cancelled by a new scroll request or a drag.
+   */
   scrollTo(options: { y: number; animated?: boolean }): void;
+  /** Moves to the last offset. @see {@linkcode ViroUIScrollViewRef.scrollTo} */
   scrollToEnd(options?: { animated?: boolean }): void;
+  /** The committed scroll geometry, as reported by `onScroll`. */
   getScrollMetrics(): ViroUIScrollMetrics;
 };
 
-/** A cell supplied by an external layout engine, in top-left content coordinates (metres). */
+/**
+ * A cell placed by an external layout engine, in top-left content coordinates (metres, positive y down).
+ * @see {@linkcode ViroUIVirtualContent.cells}
+ */
 export type ViroUIVirtualCell = {
+  /** Stable identity of the engine's cell slot; keep it when the slot is recycled for another item. */
   key: React.Key;
+  /** Distance from the top of the content to the top of the cell, in metres. */
   top: number;
+  /** Cell height in metres. A cell with no height is not drawn. */
   height: number;
+  /** Distance from the left of the usable viewport, in metres. @default 0 */
   left?: number;
+  /** Cell width in metres. @default the usable viewport width */
   width?: number;
+  /** Viro scene elements or Viro UI parts, centred in the cell. Not React Native views. */
   element: React.ReactNode;
 };
 
+/**
+ * Content supplied by an external layout engine instead of children.
+ * @see {@linkcode ViroUIScrollViewProps.virtualContent}
+ */
 export type ViroUIVirtualContent = {
-  /** Full virtual extent, including unmounted cells. */
+  /** Full virtual extent in metres, including unmounted cells. */
   height: number;
   /** Only the cells selected by the external layout engine. Stable keys identify its cell slots. */
   cells: readonly ViroUIVirtualCell[];
 };
 
+/** Props of {@linkcode ViroUIScrollView}. Sizes and offsets are in metres. */
 export type ViroUIScrollViewProps = {
   x?: number; y?: number; width?: number; height: number; gap?: number; reveal?: number;
   /** Initial offset in metres from the top. Takes precedence over reveal. */
   initialOffset?: number; children?: React.ReactNode;
+  /** Receives the {@linkcode ViroUIScrollViewRef} handle. */
   ref?: React.Ref<ViroUIScrollViewRef>;
   /** A programmatic offset request applied when its y value changes, in metres. */
   contentOffset?: { y: number };
+  /** Called with the committed {@linkcode ViroUIScrollMetrics} after measurement and after each offset or geometry change. */
   onScroll?: (event: { nativeEvent: ViroUIScrollMetrics }) => void;
+  /** Called with the usable viewport (excluding the scrollbar gutter) when it changes. */
   onLayout?: (event: { nativeEvent: { layout: { x: number; y: number; width: number; height: number } } }) => void;
+  /** Called with the full content extent, including unmounted virtual rows, when it changes. */
   onContentSizeChange?: (width: number, height: number) => void;
   /** Alternative to children: an adapter owns the cell positions and total content extent. */
   virtualContent?: ViroUIVirtualContent;
@@ -98,10 +141,19 @@ export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = G
   sizes.forEach(([, h], i) => { tops.push(contentH); contentH += h + (i < sizes.length - 1 ? gap : 0); });
   if (virtualContent) contentH = Number.isFinite(virtualContent.height) ? Math.max(0, virtualContent.height) : 0;
   const maxOffset = Math.max(0, contentH - height);
-  const [offset, setOffset] = useState(() => clampScrollOffset(
-    contentOffset?.y ?? initialOffset ??
-    (reveal === undefined || !sizes[reveal] ? 0 : tops[reveal]! + sizes[reveal]![1] / 2 - height / 2),
-    maxOffset));
+  // Per-instance store: the scroll offset and the scrollbar drag target's remount key.
+  const store = useMemo(() => createStore<ScrollState>((setState) => ({
+    offset: clampScrollOffset(
+      contentOffset?.y ?? initialOffset ??
+      (reveal === undefined || !sizes[reveal] ? 0 : tops[reveal]! + sizes[reveal]![1] / 2 - height / 2),
+      maxOffset),
+    target: 0,
+    setOffset: (offset) => setState({ offset }),
+    resetTarget: () => setState((state) => ({ target: state.target + 1 })),
+  })), []);
+  const offset = useStore(store, (state) => state.offset);
+  const target = useStore(store, (state) => state.target);
+  const { setOffset, resetTarget } = store.getState();
   const off = clampScrollOffset(offset, maxOffset);
   const latest = useRef(off);
   const geometry = useRef({ contentW, contentH, height, maxOffset });
@@ -139,7 +191,7 @@ export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = G
     if (from === to) return;
     let start: number | undefined;
     const step = (now: number) => {
-      start ??= now;
+      if (start === undefined) start = now;
       const progress = Math.min(1, (now - start) / 250);
       set(from + (to - from) * (1 - Math.pow(1 - progress, 3)));
       frameId.current = progress < 1 ? requestAnimationFrame(step) : null;
@@ -190,7 +242,6 @@ export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = G
   const swipeNode = useRef<ViroNode>(null);
   const ends = useRef<Promise<[Vec, Vec] | null> | null>(null);
   const down = useRef<Vec | null>(null);
-  const [target, setTarget] = useState(0);
   const offsetAt = ([t, b]: [Vec, Vec], p: Vec) => {
     const d = [b[0] - t[0], b[1] - t[1], b[2] - t[2]];
     const len = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
@@ -213,7 +264,7 @@ export function ViroUIScrollView({ x = 0, y = 0, width = TEXT_W, height, gap = G
     } else if (state === 2) {
       down.current = null;
       ends.current = null;
-      setTarget((k) => k + 1);
+      resetTarget();
     }
   };
   // A swipe on the rows: their node's ReportOnly drag reports where the pointer has moved and moves nothing.

@@ -55,3 +55,46 @@ test("places externally supplied cells by absolute content location and clamps o
   expect(ref.current!.getScrollMetrics().contentOffset.y).toBe(1);
   act(() => tree.unmount());
 });
+
+test("animates a scroll to its target, and an immediate scroll cancels it", () => {
+  const frames: FrameRequestCallback[] = [];
+  const g = globalThis as any;
+  const saved = { raf: g.requestAnimationFrame, caf: g.cancelAnimationFrame };
+  g.requestAnimationFrame = (cb: FrameRequestCallback) => frames.push(cb);
+  g.cancelAnimationFrame = () => { frames.length = 0; };
+  const step = (now: number) => { const cb = frames.shift(); if (cb) act(() => cb(now)); };
+  const ref = React.createRef<ViroUIScrollViewRef>();
+  let tree!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    tree = TestRenderer.create(
+      <ViroUIScrollView ref={ref} width={1.07} height={1} virtualContent={{ height: 10, cells: [] }} />);
+  });
+  act(() => ref.current!.scrollTo({ y: 4, animated: true }));
+  step(0);
+  step(125);
+  const mid = ref.current!.getScrollMetrics().contentOffset.y;
+  expect(mid).toBeGreaterThan(0);
+  expect(mid).toBeLessThan(4);
+  step(250);
+  expect(ref.current!.getScrollMetrics().contentOffset.y).toBe(4);
+  act(() => ref.current!.scrollTo({ y: 8, animated: true }));
+  step(300);
+  act(() => ref.current!.scrollTo({ y: 1 }));
+  expect(frames).toHaveLength(0);
+  expect(ref.current!.getScrollMetrics().contentOffset.y).toBe(1);
+  act(() => tree.unmount());
+  g.requestAnimationFrame = saved.raf;
+  g.cancelAnimationFrame = saved.caf;
+});
+
+test("puts the scrollbar drag target back when a press ends", () => {
+  let tree!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    tree = TestRenderer.create(<ViroUIScrollView width={1.07} height={1} virtualContent={{ height: 5, cells: [] }} />);
+  });
+  const handle = () => tree.root.findAll((n) => (n.type as unknown) === "ViroQuad" && typeof n.props.onClickState === "function")[0]!;
+  const before = handle();
+  act(() => before.props.onClickState(2, [0, 0, 0]));
+  expect(handle()).not.toBe(before);
+  act(() => tree.unmount());
+});

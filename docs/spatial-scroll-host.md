@@ -29,9 +29,13 @@ This is an adapter contract example: `engine`, `totalHeight`, `visibleCells` and
 
 ## LegendList v4 integration boundaries
 
-The v4 pre-release package inspected for this change is `@legendapp/list@4.0.0-next.12`. Its packaged React Native and web entry points have platform-specific host components; simply swapping the scroll component is not sufficient. The Viro host above is a first step toward a third rendering target, not a complete LegendList adapter. An upstream LegendList host must preserve recycling identities, use the actual shared core's measurements and avoid implementing a second list engine.
+Inspected against `@legendapp/list@4.0.0-next.13`, the current `next` release. Its list engine (geometry, viewport, recycling, slots) is internal to each build. The React Native entry imports `react-native` directly for its containers (`View`, `ScrollView`, `Animated`), the web entry renders DOM elements, and the exported `internal` object holds only context helpers. There is no public way to give the shared core a third host, so a Viro adapter cannot be built on the published package without forking it. The contract above is what such a host needs from Viro. The LegendList side needs an upstream host entry point that keeps recycling identities and the core's own measurements; Viro must not ship a second list engine.
 
 The current Viro host culls supplied cells completely outside the viewport and uses its existing strip-based visual and input clipping; this is not a true native clip rectangle. This means it cannot yet guarantee persistent offscreen recycled cell instances or nested scroll clipping. Programmatic animated scrolling is JS-driven. The existing Viro drag reports do not carry reliable row-drag begin/end or native momentum lifecycle events; no artificial lifecycle callbacks are exposed. Horizontal scroll, inertial motion, wheel input, nested gesture arbitration, native synchronous scrolling, native cell retention, true clipping and device benchmarks remain follow-up work across Viro/ViroCore and LegendList. Do not claim full v4 support before those are complete.
+
+## State
+
+Each scroll view keeps its offset and its scrollbar drag target in its own Zustand store (`zustand/vanilla`, created once per mounted instance), like other Viro components. Nothing is shared between instances.
 
 ## Verification
 
